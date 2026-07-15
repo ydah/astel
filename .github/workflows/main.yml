@@ -12,21 +12,45 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    name: Ruby ${{ matrix.ruby }}
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }}, Ruby ${{ matrix.ruby }}, Prism ${{ matrix.prism }}
     strategy:
       matrix:
-        ruby:
-          - '4.0.0'
+        include:
+          - ruby: '3.3'
+            prism: '0.30.0'
+            os: ubuntu-latest
+          - ruby: '3.3'
+            prism: '1.9.0'
+            os: ubuntu-latest
+          - ruby: '3.4'
+            prism: '1.9.0'
+            os: ubuntu-latest
+          - ruby: '3.4'
+            prism: '1.9.0'
+            os: windows-latest
+    env:
+      PRISM_VERSION: ${{ matrix.prism }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@8e41b362d2589a22a44c1cfa214b3c83052c195b # v1.318.0
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - name: Run the default task
         run: bundle exec rake
+      - name: Verify dispatcher performance
+        if: runner.os != 'Windows'
+        run: VERIFY=1 ITERATIONS=5000 bundle exec ruby benchmark/dispatch_bench.rb
+      - name: Verify node-pattern performance
+        if: runner.os != 'Windows'
+        run: VERIFY=1 ITERATIONS=5000000 bundle exec ruby benchmark/node_pattern_bench.rb
+      - name: Verify rewriter performance
+        if: runner.os != 'Windows'
+        run: VERIFY=1 ITERATIONS=50 bundle exec ruby benchmark/rewriter_bench.rb
+      - name: Verify packaged gem
+        run: bundle exec ruby script/package_smoke.rb
