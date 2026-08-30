@@ -1,37 +1,91 @@
-# Astel
+<h1 align="center">Astel</h1>
 
-[![Gem Version](https://badge.fury.io/rb/astel.svg)](https://badge.fury.io/rb/astel)
-[![Ruby](https://github.com/ydah/astel/actions/workflows/main.yml/badge.svg)](https://github.com/ydah/astel/actions/workflows/main.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
+<p align="center">
+  <strong>Fast, Prism-native building blocks for Ruby source analysis and transformation</strong>
+</p>
 
-Astel provides fast, reusable building blocks for Ruby source analysis and
-transformation on top of [Prism](https://github.com/ruby/prism). It parses each
-source once and provides APIs for AST traversal, declarative node matching, and
-non-destructive source rewriting.
+<p align="center">
+  <a href="https://rubygems.org/gems/astel"><img src="https://img.shields.io/gem/v/astel.svg?colorB=319e8c" alt="Gem Version"></a>
+  <a href="https://rubygems.org/gems/astel"><img src="https://img.shields.io/gem/dt/astel.svg" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/ruby-%3E%3D%203.3-ruby.svg" alt="Ruby Version">
+  <a href="https://github.com/ydah/astel/actions/workflows/main.yml"><img src="https://github.com/ydah/astel/actions/workflows/main.yml/badge.svg" alt="Ruby"></a>
+  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#core-apis">Core APIs</a> ·
+  <a href="#extensions">Extensions</a> ·
+  <a href="#development">Development</a>
+</p>
+
+---
+
+Astel parses Ruby source once with [Prism](https://github.com/ruby/prism), then
+provides focused APIs for AST traversal, declarative node matching, and
+non-destructive source rewriting. It is designed as a library for codemods,
+linters, and other Ruby tooling rather than as a rule framework or CLI.
+
+## Features
+
+- Parse source once and retain its AST, comments, errors, and formatting
+- Visit the AST once while dispatching multiple node callbacks
+- Compile reusable node patterns with captures and alternatives
+- Record byte-safe edits with deterministic conflict detection
+- Group related edits in atomic transactions and validate rewritten syntax
+- Opt into semantic refactoring helpers and unified diffs
+- Preserve source encodings, indentation, and CRLF line endings
 
 ## Installation
 
-Install Astel with Bundler:
+Add Astel to your bundle:
 
 ```sh
 bundle add astel
 ```
 
-Or install it directly with RubyGems:
+Or install it directly:
 
 ```sh
 gem install astel
 ```
 
-Astel requires Ruby 3.3 or newer and Prism 0.30 or newer, but earlier than 2.0.
+### Requirements
 
-## Usage
+- Ruby 3.3+
+- Prism 0.30 or newer, but earlier than 2.0
 
-Require Astel before using its APIs:
+## Quick Start
+
+Parse, find, and rewrite a method call:
 
 ```ruby
 require "astel"
+
+source = Astel::SourceFile.from_string("old_name\n", path: "example.rb")
+rewriter = Astel::Rewriter.new(source)
+pattern = Astel::NodePattern.compile("(call_node name: :old_name)")
+
+dispatcher = Astel::Dispatcher.new
+dispatcher.on(:call_node) do |node|
+  rewriter.replace(node.location, "new_name") if pattern.match?(node)
+end
+dispatcher.run(source.ast)
+
+rewriter.rewrite # => "new_name\n"
+source.source    # => "old_name\n"
 ```
+
+## Core APIs
+
+| API | Purpose |
+|-----|---------|
+| `Astel::SourceFile` | Parse source and expose its AST, errors, comments, and formatting |
+| `Astel::Dispatcher` | Visit the tree once and invoke callbacks by Prism node type |
+| `Astel::NodePattern` | Compile and reuse declarative AST matchers |
+| `Astel::Rewriter` | Record, validate, and apply non-destructive source edits |
 
 ### Parse source
 
@@ -46,7 +100,7 @@ source.errors    # => Prism parse errors
 source.valid?    # => true when there are no parse errors
 ```
 
-Use `Astel::SourceFile.from_string` when the source is already in memory:
+Use `from_string` when the source is already in memory:
 
 ```ruby
 source = Astel::SourceFile.from_string("value = 1\n", path: "example.rb")
@@ -54,8 +108,8 @@ source = Astel::SourceFile.from_string("value = 1\n", path: "example.rb")
 
 ### Traverse the AST
 
-`Astel::Dispatcher` walks the tree once and invokes callbacks registered for
-specific Prism node types:
+`Astel::Dispatcher` invokes every callback registered for a visited Prism node
+type:
 
 ```ruby
 source = Astel::SourceFile.from_string(<<~RUBY)
@@ -72,8 +126,7 @@ Multiple callbacks can be registered for the same node type.
 
 ### Match nodes
 
-`Astel::NodePattern` compiles a declarative pattern that can be reused across
-nodes:
+`Astel::NodePattern` compiles a pattern that can be reused across nodes:
 
 ```ruby
 source = Astel::SourceFile.from_string('"value".freeze')
@@ -104,26 +157,19 @@ captures.
 
 ### Rewrite source
 
-`Astel::Rewriter` records edits without modifying the original `SourceFile`:
+`Astel::Rewriter` supports `replace`, `remove`, `insert_before`, `insert_after`,
+and `wrap`. It records edits without modifying the original `SourceFile`:
 
 ```ruby
-source = Astel::SourceFile.from_string("old_name\n")
-node = source.ast.statements.body.first
-
-rewriter = Astel::Rewriter.new(source)
 rewriter.replace(node.location, "new_name")
-
-rewriter.rewrite # => "new_name\n"
-source.source    # => "old_name\n"
+rewriter.rewrite(validate: :parse)
 ```
 
-The rewriter supports `replace`, `remove`, `insert_before`, `insert_after`, and
-`wrap`. Overlapping edits raise `Astel::Rewriter::ConflictError`, and
-`Astel::Rewriter#edits` returns an immutable snapshot of registered edits.
-Same-offset insertions are concatenated in registration order. Pass
-`duplicate_insertions: :raise` to retain the strict behavior from Astel 0.1.
+Overlapping edits raise `Astel::Rewriter::ConflictError`. Same-offset
+insertions are emitted in registration order; pass
+`duplicate_insertions: :raise` for strict duplicate handling.
 
-Group related edits atomically with a transaction:
+Group related edits atomically:
 
 ```ruby
 rewriter.transaction do |rw|
@@ -133,13 +179,11 @@ end
 ```
 
 The transaction returns `false` without registering any edits when a conflict
-occurs. Pass `raise_on_conflict: true` to raise instead. Use
-`rewrite(validate: :parse)` to reject rewritten source containing syntax errors.
+occurs. Pass `raise_on_conflict: true` to raise instead.
 
-### Source formatting
+### Inspect source formatting
 
-`SourceFile` exposes byte-based line and column lookup, line locations, source
-slicing, dominant newline detection, and indentation detection:
+`SourceFile` exposes byte-based positions and detected formatting:
 
 ```ruby
 source.line_at(node.location.start_offset)
@@ -149,9 +193,11 @@ source.newline
 source.indent_unit
 ```
 
-### Refactoring helpers
+## Extensions
 
-Load semantic source-editing helpers explicitly:
+Extensions are opt-in and add no dependencies beyond Astel's core requirements.
+
+### Refactoring helpers
 
 ```ruby
 require "astel/refactor"
@@ -165,8 +211,6 @@ See [Refactoring recipes](docs/refactor.md) for the complete API and examples.
 
 ### Unified diffs
 
-Diff support is also opt-in and has no additional runtime dependency:
-
 ```ruby
 require "astel/diff"
 
@@ -177,20 +221,27 @@ As with Git-generated zero-context patches, `context: 0` requires
 `git apply --unidiff-zero`.
 
 See the [codemod guide](docs/codemod-guide.md) for an end-to-end example using
-the dispatcher, node patterns, transactions, validation, and diffs.
+dispatch, patterns, transactions, validation, and diffs.
 
-## Performance and concurrency
+## How It Works
 
-Compile node patterns once and reuse them for every candidate node. Astel also
-keeps a bounded cache of compiler output for repeated pattern strings.
+1. `SourceFile` parses source once with Prism and retains the parse result.
+2. `Dispatcher` and `NodePattern` locate relevant nodes without reparsing.
+3. `Rewriter` records flat edits and rejects overlaps when they are registered.
+4. `rewrite` applies the edits in one pass and can validate the result with Prism.
+5. The optional diff extension renders the final change as a unified patch.
 
-For repository-wide tools, process independent files in worker processes at
-the application layer. Keep each `SourceFile` and its Prism AST inside the
-worker that parsed it; Astel intentionally does not own a process pool or move
-ASTs between workers.
+## Performance and Concurrency
 
-Benchmarks for dispatching, node patterns, and rewriting are available under
-`benchmark/`:
+Compile node patterns once and reuse them for every candidate node. Astel keeps
+a bounded cache of compiler output for repeated pattern strings.
+
+For repository-wide tools, process independent files in worker processes at the
+application layer. Keep each `SourceFile` and its Prism AST inside the worker
+that parsed it; Astel intentionally does not own a process pool or move ASTs
+between workers.
+
+Benchmarks are available under `benchmark/`:
 
 ```sh
 bundle exec ruby benchmark/dispatch_bench.rb
@@ -207,20 +258,20 @@ overlapping ranges raise instead of being silently reordered or discarded.
 
 ## Development
 
-After checking out the repository, install dependencies and run the test suite:
+Install dependencies and run the test suite:
 
 ```sh
 bundle install
 bundle exec rake
 ```
 
-Verify the packaged gem with:
+Verify the packaged gem:
 
 ```sh
 bundle exec ruby script/package_smoke.rb
 ```
 
-Run the deterministic source-rewrite fuzz check against Ruby source trees with:
+Run the deterministic source-rewrite fuzz check against Ruby source trees:
 
 ```sh
 SEED=123 bundle exec ruby script/fuzz.rb path/to/gem/sources
@@ -239,5 +290,4 @@ See [CHANGELOG.md](CHANGELOG.md) for notable changes.
 
 ## License
 
-The gem is available as open source under the terms of the
-[MIT License](LICENSE.txt).
+Released under the [MIT License](LICENSE.txt).
