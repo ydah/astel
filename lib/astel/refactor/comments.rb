@@ -30,10 +30,7 @@ module Astel
     private
 
     def attach_comments
-      return if @comments_attached
-
-      @source_file.parse_result.attach_comments!
-      @comments_attached = true
+      @source_file.attach_comments!
     end
   end
 end

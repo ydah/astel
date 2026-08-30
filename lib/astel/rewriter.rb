@@ -150,8 +150,10 @@ module Astel
     end
 
     def wrap(location, before, after)
-      insert_before(location, before)
-      insert_after(location, after)
+      transaction(raise_on_conflict: true) do |rewriter|
+        rewriter.insert_before(location, before)
+        rewriter.insert_after(location, after)
+      end
       self
     end
 

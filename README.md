@@ -173,6 +173,9 @@ require "astel/diff"
 puts rewriter.to_diff(context: 3)
 ```
 
+As with Git-generated zero-context patches, `context: 0` requires
+`git apply --unidiff-zero`.
+
 See the [codemod guide](docs/codemod-guide.md) for an end-to-end example using
 the dispatcher, node patterns, transactions, validation, and diffs.
 
@@ -216,6 +219,15 @@ Verify the packaged gem with:
 ```sh
 bundle exec ruby script/package_smoke.rb
 ```
+
+Run the deterministic source-rewrite fuzz check against Ruby source trees with:
+
+```sh
+SEED=123 bundle exec ruby script/fuzz.rb path/to/gem/sources
+```
+
+CI runs the same check weekly against Rails, RuboCop, Sidekiq, Faraday, and
+Prism source releases.
 
 ## Contributing
 

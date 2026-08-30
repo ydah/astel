@@ -42,6 +42,9 @@ module Astel
       arguments = call_node.arguments
       unless arguments
         location = call_node.opening_loc || call_node.message_loc
+        if call_node.opening_loc && call_node.closing_loc
+          return insert_into_empty_delimited(call_node, text)
+        end
         return insert_after(location, call_node.opening_loc ? text : " #{text}")
       end
 
@@ -86,7 +89,7 @@ module Astel
         opening = collection_node.respond_to?(:opening_loc) && collection_node.opening_loc
         raise ArgumentError, 'cannot locate an empty collection body' unless opening
 
-        return insert_after(opening, text)
+        return insert_into_empty_delimited(collection_node, text)
       end
 
       if index < elements.length
@@ -164,6 +167,21 @@ module Astel
       prefix = @source_file.source.byteslice(@source_file.line_start(start_offset),
                                              start_offset - @source_file.line_start(start_offset))
       collection_node.is_a?(Prism::KeywordHashNode) && !prefix.empty? && prefix.strip.empty?
+    end
+
+    def insert_into_empty_delimited(node, text)
+      opening = node.opening_loc
+      closing = node.closing_loc
+      return insert_after(opening, text) unless closing
+
+      source = @source_file.source
+      interior = source.byteslice(opening.end_offset, closing.start_offset - opening.end_offset)
+      return insert_after(opening, text) unless interior.include?("\n")
+
+      indentation = @source_file.indentation_at(closing.start_offset)
+      replacement = "#{@source_file.newline}#{indentation}#{@source_file.indent_unit}#{text}" \
+                    "#{@source_file.newline}#{indentation}"
+      replace(opening.end_offset...closing.start_offset, replacement)
     end
   end
 end

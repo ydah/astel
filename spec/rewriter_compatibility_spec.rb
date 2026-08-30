@@ -24,10 +24,16 @@ RSpec.describe 'Parser::Source::TreeRewriter compatibility' do
 
   it 'matches 5,000 random non-overlapping ASCII edit sequences' do
     random = Random.new(12_345)
-    source = ('a'..'z').to_a.join * 4
+    roots = [File.expand_path('../lib', __dir__), File.join(Gem.loaded_specs.fetch('prism').full_gem_path, 'lib')]
+    sources = roots.flat_map { |root| Dir[File.join(root, '**/*.rb')] }.filter_map do |path|
+      content = File.binread(path)
+      content.force_encoding(Encoding::UTF_8) if content.ascii_only? && content.bytesize >= 40
+    end
 
     5_000.times do
-      operations = (0...25).to_a.sample(random.rand(1..8), random: random).map do |bucket|
+      source = sources.sample(random: random)
+      buckets = (0...(source.bytesize / 4)).to_a
+      operations = buckets.sample(random.rand(1..[8, buckets.length].min), random: random).map do |bucket|
         offset = bucket * 4
         case random.rand(3)
         when 0 then [:replace, offset, offset + 1, [random.rand(10).to_s]]

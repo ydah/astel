@@ -32,6 +32,14 @@ RSpec.describe Astel::SourceFile do
       expect(empty.lines).to eq([])
       expect(empty).to be_valid
       expect(bom).to be_valid
+      expect(bom.ast.statements.body.first.location.start_offset).to eq(3)
+    end
+
+    it "preserves Prism's line offset semantics at end of input" do
+      expect(described_class.from_string('').parse_result.source.offsets).to eq([0])
+      expect(described_class.from_string('a').parse_result.source.offsets).to eq([0])
+      expect(described_class.from_string("a\n").parse_result.source.offsets).to eq([0, 2])
+      expect(described_class.from_string("a\nb").parse_result.source.offsets).to eq([0, 2])
     end
 
     it 'parses with the requested Ruby language version' do
@@ -62,6 +70,7 @@ RSpec.describe Astel::SourceFile do
       expect(source.slice(source.line_location(japanese))).to eq("\t日本語")
       expect(source.slice(source.line_location_with_newline(japanese))).to eq("\t日本語\n")
       expect { source.line_at(source.source.bytesize + 1) }.to raise_error(RangeError)
+      expect(described_class.from_string("日本語\n").first_line_location.end_column).to eq(9)
     end
 
     it 'detects dominant newlines and indentation' do
@@ -74,18 +83,44 @@ RSpec.describe Astel::SourceFile do
       expect(described_class.from_string('one').indent_unit).to eq('  ')
     end
 
+    it 'handles every position and formatting method on CRLF input' do
+      source = described_class.from_string("a\r\n  b\r\n")
+
+      expect(source.line_at(2)).to eq(1)
+      expect(source.line_at(5)).to eq(2)
+      expect(source.column_at(5)).to eq(2)
+      expect(source.line_start(5)).to eq(3)
+      expect(source.line_end(5)).to eq(6)
+      expect(source.slice(source.line_location(5))).to eq('  b')
+      expect(source.slice(source.line_location_with_newline(5))).to eq("  b\r\n")
+      expect(source.newline).to eq("\r\n")
+      expect(source.indentation_at(5)).to eq('  ')
+      expect(source.indent_unit).to eq('  ')
+    end
+
     it 'preserves bytes and encodings when rewritten without edits' do
-      sources = [
-        "日本語 😀\n",
-        "\xEF\xBB\xBFvalue = 1\r\n".b,
-        "# encoding: Shift_JIS\r\n日本語\r\n".encode(Encoding::SHIFT_JIS),
-        "# encoding: EUC-JP\n日本語\n".encode(Encoding::EUC_JP),
-        "# encoding: ASCII-8BIT\n\xFF\n".b
-      ]
+      newline_sets = [["\n", "\n"], ["\r\n", "\r\n"], ["\n", "\r\n"]]
+      utf8_bodies = ['value = 1', '# 日本語', 'value = "日本語"', 'value = "😀"']
+      sources = newline_sets.flat_map do |first_newline, second_newline|
+        utf8_bodies.flat_map do |body|
+          [
+            "# note#{first_newline}#{body}#{second_newline}",
+            "# frozen_string_literal: true#{first_newline}#{body}#{second_newline}"
+          ]
+        end
+      end
+      sources.concat([
+                       "\xEF\xBB\xBFvalue = 1\r\n".b,
+                       "# encoding: Shift_JIS\r\n# frozen_string_literal: true\r\n日本語\r\n"
+                         .encode(Encoding::SHIFT_JIS),
+                       "# encoding: EUC-JP\nvalue = '日本語'\n".encode(Encoding::EUC_JP),
+                       "# encoding: ASCII-8BIT\n# \xFF\n".b
+                     ])
 
       sources.each do |code|
         parsed = described_class.from_string(code)
         rewritten = Astel::Rewriter.new(parsed).rewrite
+        expect(parsed).to be_valid
         expect(rewritten.bytes).to eq(parsed.source.bytes)
         expect(rewritten.encoding).to eq(parsed.source.encoding)
       end

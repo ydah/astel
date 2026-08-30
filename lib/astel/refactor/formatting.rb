@@ -29,8 +29,14 @@ module Astel
     def insert_into_body(node, source_text, position: :end)
       statements = body_statements(node)
       target, after, section_break = body_insertion_target(node, statements, position)
-      child_indent = statements&.body&.first ? indentation_of(statements.body.first) :
-        "#{indentation_of(node)}#{@source_file.indent_unit}"
+      first_statement = statements&.body&.first
+      child_indent = if first_statement &&
+                        @source_file.line_at(first_statement.location.start_offset) !=
+                          @source_file.line_at(node.location.start_offset)
+                       indentation_of(first_statement)
+                     else
+                       "#{indentation_of(node)}#{@source_file.indent_unit}"
+                     end
       content = format_body_source(source_text, child_indent)
 
       if after
@@ -112,7 +118,8 @@ module Astel
     end
 
     def visibility_marker?(node)
-      node.is_a?(Prism::CallNode) && node.receiver.nil? && %i[private protected].include?(node.name)
+      node.is_a?(Prism::CallNode) && node.receiver.nil? && node.arguments.nil? &&
+        %i[private protected].include?(node.name)
     end
 
     def format_body_source(text, indentation)

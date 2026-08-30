@@ -117,7 +117,9 @@ module Astel
     private_class_method :range
 
     def validate_options(path, context)
-      raise ArgumentError, 'path must not be empty or contain newlines' if path.to_s.empty? || path.to_s.match?(/[\r\n]/)
+      if path.to_s.empty? || path.to_s.match?(/[\t\r\n]/)
+        raise ArgumentError, 'path must not be empty or contain control separators'
+      end
       raise ArgumentError, 'context must be a non-negative integer' unless context.is_a?(Integer) && context >= 0
     end
     private_class_method :validate_options

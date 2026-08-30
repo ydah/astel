@@ -32,6 +32,7 @@ RSpec.describe Astel::Diff do
   it 'validates path and context options' do
     expect { described_class.unified('a', 'b', path: '') }.to raise_error(ArgumentError)
     expect { described_class.unified('a', 'b', path: "bad\npath") }.to raise_error(ArgumentError)
+    expect { described_class.unified('a', 'b', path: "bad\tpath") }.to raise_error(ArgumentError)
     expect { described_class.unified('a', 'b', path: 'x', context: -1) }.to raise_error(ArgumentError)
   end
 
@@ -49,6 +50,21 @@ RSpec.describe Astel::Diff do
       expect(error).to eq('')
       expect(status).to be_success
       expect(File.read(File.join(directory, 'sample.rb'))).to eq(after)
+    end
+  end
+
+  it 'produces zero-context output accepted by git apply with its required flag' do
+    patch = described_class.unified("one\ntwo\n", "one\nchanged\n", path: 'sample.rb', context: 0)
+
+    Dir.mktmpdir('astel-diff-zero') do |directory|
+      File.write(File.join(directory, 'sample.rb'), "one\ntwo\n")
+      patch_path = File.join(directory, 'change.patch')
+      File.write(patch_path, patch)
+      _, error, status = Open3.capture3('git', 'apply', '--unidiff-zero', patch_path, chdir: directory)
+
+      expect(error).to eq('')
+      expect(status).to be_success
+      expect(File.read(File.join(directory, 'sample.rb'))).to eq("one\nchanged\n")
     end
   end
 

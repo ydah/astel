@@ -69,6 +69,14 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.rewrite).to eq('a(b)c')
   end
 
+  it 'does not partially wrap a zero-width location under the strict insertion policy' do
+    rewriter = described_class.new(source('abc'), duplicate_insertions: :raise)
+
+    expect { rewriter.wrap(1...1, '(', ')') }.to raise_error(Astel::Rewriter::ConflictError)
+    expect(rewriter.edits).to be_empty
+    expect(rewriter.rewrite).to eq('abc')
+  end
+
   it 'merges edits atomically' do
     parsed = source('abcdef')
     rewriter = described_class.new(parsed)
@@ -112,6 +120,21 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.rewrite).to eq('AbCDef')
   end
 
+  it 'rolls back first-edit and staging-internal conflicts without changing result size' do
+    parsed = source('abcdef')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(2...4, 'LONG')
+    baseline = rewriter.rewrite
+
+    expect(rewriter.transaction { |rw| rw.replace(3...5, 'x') }).to be(false)
+    expect(rewriter.transaction do |rw|
+      rw.replace(0...2, 'A')
+      rw.replace(1...3, 'B')
+    end).to be(false)
+    expect(rewriter.rewrite).to eq(baseline)
+    expect(rewriter.edits.length).to eq(1)
+  end
+
   it 'propagates nested transaction failures' do
     parsed = source('abcdef')
     rewriter = described_class.new(parsed)
@@ -123,6 +146,17 @@ RSpec.describe Astel::Rewriter do
       outer.replace(5...6, 'F')
     end).to be(false)
     expect(rewriter.rewrite).to eq('abCDef')
+  end
+
+  it 'commits deeply nested transactions' do
+    rewriter = described_class.new(source('a'))
+    nest = nil
+    nest = lambda do |rw, depth|
+      depth.zero? ? rw.replace(0...1, 'z') : rw.transaction { |inner| nest.call(inner, depth - 1) }
+    end
+
+    expect(rewriter.transaction { |rw| nest.call(rw, 100) }).to be(true)
+    expect(rewriter.rewrite).to eq('z')
   end
 
   it 'optionally raises transaction conflicts' do

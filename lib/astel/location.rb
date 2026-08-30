@@ -68,15 +68,20 @@ module Astel
 
       adjusted_start = start_offset + start
       adjusted_end = end_offset + ending
-      raise RangeError, 'adjusted location is invalid' if adjusted_start.negative? || adjusted_start > adjusted_end
+      adjusted_start_column = start_column + start
+      adjusted_end_column = end_column + ending
+      if adjusted_start.negative? || adjusted_start > adjusted_end ||
+         adjusted_start_column.negative? || adjusted_end_column.negative?
+        raise RangeError, 'adjusted location is invalid'
+      end
 
       self.class.new(
         start_offset: adjusted_start,
         end_offset: adjusted_end,
         start_line: start_line,
-        start_column: start_column + start,
+        start_column: adjusted_start_column,
         end_line: end_line,
-        end_column: end_column + ending
+        end_column: adjusted_end_column
       )
     end
 

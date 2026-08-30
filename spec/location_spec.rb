@@ -32,5 +32,6 @@ RSpec.describe Astel::Location do
 
     expect(location.adjust(start: 1, end: -1).range).to eq(3...4)
     expect { location.adjust(start: 4) }.to raise_error(RangeError)
+    expect { location.adjust(start: -3) }.to raise_error(RangeError)
   end
 end

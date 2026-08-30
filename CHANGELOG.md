@@ -13,6 +13,8 @@ project follows Semantic Versioning.
 - Add source formatting and location APIs
 - Add opt-in refactoring helpers with `require "astel/refactor"`
 - Add dependency-free unified diffs with `require "astel/diff"`
+- Add weekly rewrite-and-reparse fuzzing against real gem sources
+- Keep wrapping and comment attachment atomic and idempotent across edge cases
 
 ## [0.1.0] - 2026-07-15
 

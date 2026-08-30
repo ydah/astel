@@ -48,7 +48,7 @@ module Astel
         start_line: 1,
         start_column: 0,
         end_line: 1,
-        end_column: line.delete_suffix("\n").delete_suffix("\r").length
+        end_column: line.delete_suffix("\n").delete_suffix("\r").bytesize
       )
     end
 
@@ -58,6 +58,14 @@ module Astel
         candidate = line.start_with?("\uFEFF") ? line.delete_prefix("\uFEFF") : line
         candidate.match?(pattern)
       end
+    end
+
+    def attach_comments!
+      return self if @comments_attached
+
+      @parse_result.attach_comments!
+      @comments_attached = true
+      self
     end
 
     def line_at(byte_offset)
