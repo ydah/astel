@@ -25,8 +25,12 @@ Dir.mktmpdir('astel-package') do |directory|
   }
   smoke_code = <<~'RUBY'
     abort if defined?(Prism)
-    abort unless Astel::VERSION == '0.1.0'
+    abort unless Astel::VERSION == '0.2.0'
     abort unless Astel::SourceFile.from_string('value = 1').valid?
+    require 'astel/refactor'
+    require 'astel/diff'
+    abort unless Astel::Rewriter.ancestors.include?(Astel::Refactor)
+    abort if Astel::Diff.unified('same', 'same', path: 'sample.rb') != ''
     abort unless defined?(Prism)
   RUBY
   smoke = Open3.capture3(environment, Gem.ruby, '-rastel', '-e', smoke_code)

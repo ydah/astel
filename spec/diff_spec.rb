@@ -1,0 +1,62 @@
+# frozen_string_literal: true
+
+require 'astel/diff'
+require 'open3'
+require 'tmpdir'
+
+RSpec.describe Astel::Diff do
+  it 'generates standard unified hunks' do
+    before = "one\ntwo\nthree\nfour\n"
+    after = "one\nTWO\nthree\nfour\nfive\n"
+
+    expect(described_class.unified(before, after, path: 'sample.rb', context: 1)).to eq(<<~DIFF)
+      --- a/sample.rb
+      +++ b/sample.rb
+      @@ -1,4 +1,5 @@
+       one
+      -two
+      +TWO
+       three
+       four
+      +five
+    DIFF
+  end
+
+  it 'marks missing final newlines and returns nothing for identical input' do
+    expect(described_class.unified('old', 'new', path: 'sample.rb')).to include(
+      "-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n"
+    )
+    expect(described_class.unified('same', 'same', path: 'sample.rb')).to eq('')
+  end
+
+  it 'validates path and context options' do
+    expect { described_class.unified('a', 'b', path: '') }.to raise_error(ArgumentError)
+    expect { described_class.unified('a', 'b', path: "bad\npath") }.to raise_error(ArgumentError)
+    expect { described_class.unified('a', 'b', path: 'x', context: -1) }.to raise_error(ArgumentError)
+  end
+
+  it 'produces output accepted by git apply' do
+    before = "one\ntwo\nthree\n"
+    after = "one\nchanged\nthree\nadded\n"
+    patch = described_class.unified(before, after, path: 'sample.rb')
+
+    Dir.mktmpdir('astel-diff') do |directory|
+      File.write(File.join(directory, 'sample.rb'), before)
+      patch_path = File.join(directory, 'change.patch')
+      File.write(patch_path, patch)
+      _, error, status = Open3.capture3('git', 'apply', patch_path, chdir: directory)
+
+      expect(error).to eq('')
+      expect(status).to be_success
+      expect(File.read(File.join(directory, 'sample.rb'))).to eq(after)
+    end
+  end
+
+  it 'exposes diffs from rewriters after the opt-in require' do
+    source = Astel::SourceFile.from_string("old\n", path: 'sample.rb')
+    rewriter = Astel::Rewriter.new(source)
+    rewriter.replace(0...3, 'new')
+
+    expect(rewriter.to_diff).to include("--- a/sample.rb\n", "-old\n", "+new\n")
+  end
+end

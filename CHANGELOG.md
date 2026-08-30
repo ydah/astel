@@ -5,6 +5,15 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-30
+
+- Add atomic `Rewriter#transaction` and `#merge!` operations
+- Accept same-offset insertions by default, with an opt-in strict policy
+- Add rewrite syntax validation, wrapping, and encoding compatibility checks
+- Add source formatting and location APIs
+- Add opt-in refactoring helpers with `require "astel/refactor"`
+- Add dependency-free unified diffs with `require "astel/diff"`
+
 ## [0.1.0] - 2026-07-15
 
 - Initial release

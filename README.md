@@ -117,9 +117,64 @@ rewriter.rewrite # => "new_name\n"
 source.source    # => "old_name\n"
 ```
 
-The rewriter supports `replace`, `remove`, `insert_before`, and `insert_after`.
-Overlapping edits raise `Astel::Rewriter::ConflictError`, and
+The rewriter supports `replace`, `remove`, `insert_before`, `insert_after`, and
+`wrap`. Overlapping edits raise `Astel::Rewriter::ConflictError`, and
 `Astel::Rewriter#edits` returns an immutable snapshot of registered edits.
+Same-offset insertions are concatenated in registration order. Pass
+`duplicate_insertions: :raise` to retain the strict behavior from Astel 0.1.
+
+Group related edits atomically with a transaction:
+
+```ruby
+rewriter.transaction do |rw|
+  rw.replace(first.location, "first")
+  rw.replace(second.location, "second")
+end
+```
+
+The transaction returns `false` without registering any edits when a conflict
+occurs. Pass `raise_on_conflict: true` to raise instead. Use
+`rewrite(validate: :parse)` to reject rewritten source containing syntax errors.
+
+### Source formatting
+
+`SourceFile` exposes byte-based line and column lookup, line locations, source
+slicing, dominant newline detection, and indentation detection:
+
+```ruby
+source.line_at(node.location.start_offset)
+source.column_at(node.location.start_offset)
+source.indentation_at(node.location.start_offset)
+source.newline
+source.indent_unit
+```
+
+### Refactoring helpers
+
+Load semantic source-editing helpers explicitly:
+
+```ruby
+require "astel/refactor"
+
+rewriter = Astel::Rewriter.new(source)
+rewriter.remove_keyword_argument(call_node, :required)
+rewriter.insert_into_body(class_node, "def added\nend", position: :before_private)
+```
+
+See [Refactoring recipes](docs/refactor.md) for the complete API and examples.
+
+### Unified diffs
+
+Diff support is also opt-in and has no additional runtime dependency:
+
+```ruby
+require "astel/diff"
+
+puts rewriter.to_diff(context: 3)
+```
+
+See the [codemod guide](docs/codemod-guide.md) for an end-to-end example using
+the dispatcher, node patterns, transactions, validation, and diffs.
 
 ## Performance and concurrency
 
@@ -139,6 +194,13 @@ bundle exec ruby benchmark/dispatch_bench.rb
 bundle exec ruby benchmark/node_pattern_bench.rb
 bundle exec ruby benchmark/rewriter_bench.rb
 ```
+
+## Scope
+
+Astel intentionally does not provide a nested action tree, file discovery,
+parallel execution, a CLI, a rule framework, or a parser compatibility layer.
+Those concerns stay in applications built on Astel. Source edits remain flat;
+overlapping ranges raise instead of being silently reordered or discarded.
 
 ## Development
 
