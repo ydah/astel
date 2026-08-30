@@ -8,5 +8,6 @@ gem 'prism', ENV.fetch('PRISM_VERSION') if ENV['PRISM_VERSION']
 
 gem 'benchmark'
 gem 'irb'
+gem 'parser'
 gem 'rake', '~> 13.0'
 gem 'rspec', '~> 3.0'

@@ -33,5 +33,59 @@ module Astel
     def range
       start_offset...end_offset
     end
+
+    def empty?
+      start_offset == end_offset
+    end
+
+    def contains?(other)
+      other = self.class.from(other)
+      start_offset <= other.start_offset && end_offset >= other.end_offset
+    end
+
+    def overlaps?(other)
+      other = self.class.from(other)
+      start_offset < other.end_offset && other.start_offset < end_offset
+    end
+
+    def join(other)
+      other = self.class.from(other)
+      first = start_offset <= other.start_offset ? self : other
+      last = end_offset >= other.end_offset ? self : other
+      self.class.new(
+        start_offset: first.start_offset,
+        end_offset: last.end_offset,
+        start_line: first.start_line,
+        start_column: first.start_column,
+        end_line: last.end_line,
+        end_column: last.end_column
+      )
+    end
+
+    def adjust(start: 0, **changes)
+      ending = changes.fetch(:end, 0)
+      raise ArgumentError, "unknown keyword: #{changes.keys.first}" unless (changes.keys - [:end]).empty?
+
+      adjusted_start = start_offset + start
+      adjusted_end = end_offset + ending
+      raise RangeError, 'adjusted location is invalid' if adjusted_start.negative? || adjusted_start > adjusted_end
+
+      self.class.new(
+        start_offset: adjusted_start,
+        end_offset: adjusted_end,
+        start_line: start_line,
+        start_column: start_column + start,
+        end_line: end_line,
+        end_column: end_column + ending
+      )
+    end
+
+    def begin_point
+      self.class.point(offset: start_offset, line: start_line, column: start_column)
+    end
+
+    def end_point
+      self.class.point(offset: end_offset, line: end_line, column: end_column)
+    end
   end
 end

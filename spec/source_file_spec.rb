@@ -50,6 +50,46 @@ RSpec.describe Astel::SourceFile do
       expect(source.magic_comment?(:frozen_string_literal)).to be(true)
       expect(source.magic_comment?(:other)).to be(false)
     end
+
+    it 'maps byte offsets to lines, columns, and line locations' do
+      source = described_class.from_string("  one\r\n\t日本語\nlast")
+      japanese = source.source.b.index('日本語'.b)
+
+      expect(source.line_at(japanese)).to eq(2)
+      expect(source.column_at(japanese)).to eq(1)
+      expect(source.line_start(japanese)).to eq(7)
+      expect(source.line_end(japanese)).to eq(17)
+      expect(source.slice(source.line_location(japanese))).to eq("\t日本語")
+      expect(source.slice(source.line_location_with_newline(japanese))).to eq("\t日本語\n")
+      expect { source.line_at(source.source.bytesize + 1) }.to raise_error(RangeError)
+    end
+
+    it 'detects dominant newlines and indentation' do
+      source = described_class.from_string("class A\r\n  one\r\n    two\nend\r\n")
+
+      expect(source.newline).to eq("\r\n")
+      expect(source.indentation_at(source.source.index('two'))).to eq('    ')
+      expect(source.indent_unit).to eq('  ')
+      expect(described_class.from_string("class A\n\tone\nend\n").indent_unit).to eq("\t")
+      expect(described_class.from_string('one').indent_unit).to eq('  ')
+    end
+
+    it 'preserves bytes and encodings when rewritten without edits' do
+      sources = [
+        "日本語 😀\n",
+        "\xEF\xBB\xBFvalue = 1\r\n".b,
+        "# encoding: Shift_JIS\r\n日本語\r\n".encode(Encoding::SHIFT_JIS),
+        "# encoding: EUC-JP\n日本語\n".encode(Encoding::EUC_JP),
+        "# encoding: ASCII-8BIT\n\xFF\n".b
+      ]
+
+      sources.each do |code|
+        parsed = described_class.from_string(code)
+        rewritten = Astel::Rewriter.new(parsed).rewrite
+        expect(rewritten.bytes).to eq(parsed.source.bytes)
+        expect(rewritten.encoding).to eq(parsed.source.encoding)
+      end
+    end
   end
 
   describe '.parse' do
