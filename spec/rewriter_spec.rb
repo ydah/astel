@@ -45,12 +45,103 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.rewrite).to eq('ABef')
   end
 
-  it 'rejects duplicate insertions and out-of-range edits' do
+  it 'concatenates duplicate insertions and rejects out-of-range edits' do
     rewriter = described_class.new(source('abc'))
+    rewriter.insert_before(1...1, 'x')
+    rewriter.insert_after(1...1, 'y')
+
+    expect(rewriter.rewrite).to eq('axybc')
+    expect { rewriter.remove(0...4) }.to raise_error(RangeError)
+  end
+
+  it 'can retain the old duplicate insertion policy' do
+    rewriter = described_class.new(source('abc'), duplicate_insertions: :raise)
     rewriter.insert_before(1...1, 'x')
 
     expect { rewriter.insert_after(1...1, 'y') }.to raise_error(Astel::Rewriter::ConflictError)
-    expect { rewriter.remove(0...4) }.to raise_error(RangeError)
+    expect { described_class.new(source('abc'), duplicate_insertions: :ignore) }.to raise_error(ArgumentError)
+  end
+
+  it 'wraps a location' do
+    rewriter = described_class.new(source('abc'))
+
+    expect(rewriter.wrap(1...2, '(', ')')).to equal(rewriter)
+    expect(rewriter.rewrite).to eq('a(b)c')
+  end
+
+  it 'merges edits atomically' do
+    parsed = source('abcdef')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(2...4, 'CD')
+    other = described_class.new(parsed)
+    other.replace(0...1, 'A')
+    other.replace(3...5, 'X')
+
+    expect { rewriter.merge!(other) }.to raise_error(Astel::Rewriter::ConflictError)
+    expect(rewriter.rewrite).to eq('abCDef')
+    expect(rewriter.edits.length).to eq(1)
+    expect { rewriter.merge!(described_class.new(source('abcdef'))) }.to raise_error(ArgumentError)
+  end
+
+  it 'commits successful transactions and rolls back conflicts' do
+    parsed = source('abcdef')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(2...4, 'CD')
+
+    expect(rewriter.transaction { |rw| rw.replace(0...1, 'A') }).to be(true)
+    before = rewriter.edits
+    expect do
+      expect(rewriter.transaction do |rw|
+        rw.replace(1...2, 'B')
+        rw.replace(3...5, 'X')
+      end).to be(false)
+    end.not_to change { rewriter.edits }
+    expect(rewriter.edits).to equal(before)
+    expect(rewriter.rewrite).to eq('AbCDef')
+  end
+
+  it 'propagates nested transaction failures' do
+    parsed = source('abcdef')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(2...4, 'CD')
+
+    expect(rewriter.transaction do |outer|
+      outer.replace(0...1, 'A')
+      outer.transaction { |inner| inner.replace(3...5, 'X') }
+      outer.replace(5...6, 'F')
+    end).to be(false)
+    expect(rewriter.rewrite).to eq('abCDef')
+  end
+
+  it 'optionally raises transaction conflicts' do
+    parsed = source('abcdef')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(2...4, 'CD')
+
+    expect do
+      rewriter.transaction(raise_on_conflict: true) { |rw| rw.replace(3...5, 'X') }
+    end.to raise_error(Astel::Rewriter::ConflictError)
+  end
+
+  it 'validates rewritten syntax with the source Ruby version' do
+    parsed = source('value = 1')
+    rewriter = described_class.new(parsed)
+    rewriter.replace(0...5, 'broken(')
+
+    expect { rewriter.rewrite(validate: :parse) }
+      .to raise_error(Astel::Rewriter::ValidationError) { |error|
+        expect(error.result).to eq('broken( = 1')
+        expect(error.parse_errors).not_to be_empty
+      }
+    expect { rewriter.rewrite(validate: :unknown) }.to raise_error(ArgumentError)
+  end
+
+  it 'rejects incompatible replacement encodings before registration' do
+    parsed = source("# encoding: Shift_JIS\n日本語\n".encode(Encoding::SHIFT_JIS))
+    rewriter = described_class.new(parsed)
+
+    expect { rewriter.replace(0...1, "é") }.to raise_error(Encoding::CompatibilityError)
+    expect(rewriter.edits).to be_empty
   end
 
   it 'detects conflicts when edits are registered out of source order' do

@@ -4,7 +4,7 @@ require 'prism'
 
 module Astel
   class SourceFile
-    attr_reader :path, :source, :ast, :comments, :errors, :parse_result
+    attr_reader :path, :source, :ast, :comments, :errors, :parse_result, :version
 
     def self.parse(path:, version: nil)
       from_string(File.binread(path), path: path, version: version)
@@ -16,9 +16,10 @@ module Astel
 
     def initialize(code, path:, version: nil)
       @path = path.to_s.freeze
+      @version = normalize_version(version).freeze if version
       raw_source = code.dup.freeze
       options = { filepath: @path }
-      options[:version] = normalize_version(version) if version
+      options[:version] = @version if @version
       @parse_result = Prism.parse(raw_source, **options)
       @source = @parse_result.source.source.freeze
       @ast = @parse_result.value

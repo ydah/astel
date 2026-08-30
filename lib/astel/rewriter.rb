@@ -13,6 +13,16 @@ module Astel
       end
     end
 
+    class ValidationError < Error
+      attr_reader :result, :parse_errors
+
+      def initialize(result, parse_errors)
+        @result = result
+        @parse_errors = parse_errors.freeze
+        super("rewritten source contains #{parse_errors.length} syntax error(s)")
+      end
+    end
+
     Edit = Data.define(:start_offset, :end_offset, :replacement, :sequence) do
       def insertion?
         start_offset == end_offset
@@ -34,22 +44,20 @@ module Astel
           return
         end
 
-        block_index = block_index_for(edit)
-        block = @blocks.fetch(block_index)
-        edit_index = block.bsearch_index { |existing| ordered_after?(existing, edit) } || block.length
-        following = block[edit_index] || @blocks[block_index + 1]&.first
-        return following if following && yield(following)
-
-        preceding = if edit_index.positive?
-                      block[edit_index - 1]
-                    elsif block_index.positive?
-                      @blocks[block_index - 1].last
-                    end
-        return preceding if preceding && yield(preceding)
+        block_index, block, edit_index = insertion_position(edit)
+        conflict = conflict_at(block_index, block, edit_index) { |existing| yield existing }
+        return conflict if conflict
 
         block.insert(edit_index, edit)
         split(block_index, block) if block.length > SPLIT_THRESHOLD
         nil
+      end
+
+      def find_conflict(edit)
+        return if @blocks.empty?
+
+        block_index, block, edit_index = insertion_position(edit)
+        conflict_at(block_index, block, edit_index) { |existing| yield existing }
       end
 
       def each
@@ -61,6 +69,27 @@ module Astel
       end
 
       private
+
+      def insertion_position(edit)
+        block_index = block_index_for(edit)
+        block = @blocks.fetch(block_index)
+        edit_index = block.bsearch_index { |existing| ordered_after?(existing, edit) } || block.length
+        [block_index, block, edit_index]
+      end
+
+      def conflict_at(block_index, block, edit_index)
+        following = block[edit_index] || @blocks[block_index + 1]&.first
+        return following if following && yield(following)
+
+        preceding = if edit_index.positive?
+                      block[edit_index - 1]
+                    elsif block_index.positive?
+                      @blocks[block_index - 1].last
+                    end
+        return preceding if preceding && yield(preceding)
+
+        nil
+      end
 
       def block_index_for(edit)
         @blocks.bsearch_index { |block| ordered_after?(block.last, edit) } || @blocks.length - 1
@@ -79,13 +108,22 @@ module Astel
       end
     end
 
-    def initialize(source_file)
+    attr_reader :source_file
+
+    def initialize(source_file, duplicate_insertions: :accept)
+      unless %i[accept raise].include?(duplicate_insertions)
+        raise ArgumentError, 'duplicate_insertions must be :accept or :raise'
+      end
+
       @source_file = source_file
+      @duplicate_insertions = duplicate_insertions
       @edits = []
       @edits_snapshot = nil
       @edit_index = EditIndex.new
       @sequence = 0
       @result_size_delta = 0
+      @transaction_staging = false
+      @transaction_failed = false
     end
 
     def edits
@@ -111,7 +149,41 @@ module Astel
       replace(location, '')
     end
 
-    def rewrite
+    def wrap(location, before, after)
+      insert_before(location, before)
+      insert_after(location, after)
+      self
+    end
+
+    def merge!(other)
+      unless other.is_a?(Rewriter) && other.source_file.equal?(@source_file)
+        raise ArgumentError, 'cannot merge edits for a different source'
+      end
+
+      other.edits.each do |edit|
+        conflict = @edit_index.find_conflict(edit) { |existing| conflict?(edit, existing) }
+        raise ConflictError.new(edit, conflict) if conflict
+      end
+      other.edits.each { |edit| add_edit(edit.start_offset, edit.end_offset, edit.replacement) }
+      self
+    end
+
+    def transaction(raise_on_conflict: false)
+      staging = Rewriter.new(@source_file, duplicate_insertions: @duplicate_insertions)
+      staging.instance_variable_set(:@transaction_staging, true)
+      yield staging
+      return transaction_failed if staging.instance_variable_get(:@transaction_failed)
+
+      merge!(staging)
+      true
+    rescue ConflictError
+      @transaction_failed = true if @transaction_staging
+      raise if raise_on_conflict
+
+      false
+    end
+
+    def rewrite(validate: false)
       source = @source_file.source
       result = String.new(capacity: source.bytesize + @result_size_delta, encoding: source.encoding)
       cursor = 0
@@ -123,6 +195,7 @@ module Astel
       end
 
       result << source.byteslice(cursor, source.bytesize - cursor)
+      validate_result(result, validate)
       result
     end
 
@@ -130,10 +203,15 @@ module Astel
 
     def add_edit(start_offset, end_offset, replacement)
       validate_offsets(start_offset, end_offset)
+      replacement = replacement.to_s.dup
+      unless Encoding.compatible?(@source_file.source, replacement)
+        raise Encoding::CompatibilityError,
+              "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
+      end
       edit = Edit.new(
         start_offset: start_offset,
         end_offset: end_offset,
-        replacement: replacement.to_s.dup.freeze,
+        replacement: replacement.freeze,
         sequence: @sequence
       )
       conflict = @edit_index.add(edit) { |existing| conflict?(edit, existing) }
@@ -161,11 +239,26 @@ module Astel
     end
 
     def conflict?(left, right)
-      return left.start_offset == right.start_offset if left.insertion? && right.insertion?
+      if @duplicate_insertions == :raise && left.insertion? && right.insertion?
+        return left.start_offset == right.start_offset
+      end
       return left.start_offset > right.start_offset && left.start_offset < right.end_offset if left.insertion?
       return right.start_offset > left.start_offset && right.start_offset < left.end_offset if right.insertion?
 
       left.start_offset < right.end_offset && right.start_offset < left.end_offset
+    end
+
+    def transaction_failed
+      @transaction_failed = true if @transaction_staging
+      false
+    end
+
+    def validate_result(result, validate)
+      return unless validate
+      raise ArgumentError, 'validate must be false or :parse' unless validate == :parse
+
+      parsed = SourceFile.from_string(result, path: @source_file.path, version: @source_file.version)
+      raise ValidationError.new(result, parsed.errors) unless parsed.valid?
     end
   end
 end
