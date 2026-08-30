@@ -160,9 +160,13 @@ module Astel
         raise ArgumentError, 'cannot merge edits for a different source'
       end
 
+      validation_index = EditIndex.new
+      @edit_index.each { |edit| validation_index.add(edit) { false } }
       other.edits.each do |edit|
-        conflict = @edit_index.find_conflict(edit) { |existing| conflict?(edit, existing) }
+        conflict = validation_index.find_conflict(edit) { |existing| conflict?(edit, existing) }
         raise ConflictError.new(edit, conflict) if conflict
+
+        validation_index.add(edit) { false }
       end
       other.edits.each { |edit| add_edit(edit.start_offset, edit.end_offset, edit.replacement) }
       self

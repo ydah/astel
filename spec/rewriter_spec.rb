@@ -83,6 +83,18 @@ RSpec.describe Astel::Rewriter do
     expect { rewriter.merge!(described_class.new(source('abcdef'))) }.to raise_error(ArgumentError)
   end
 
+  it 'preflights staging edits under the receiving duplicate policy' do
+    parsed = source('abc')
+    rewriter = described_class.new(parsed, duplicate_insertions: :raise)
+    other = described_class.new(parsed)
+    other.insert_before(1...1, 'x')
+    other.insert_before(1...1, 'y')
+
+    expect { rewriter.merge!(other) }.to raise_error(Astel::Rewriter::ConflictError)
+    expect(rewriter.edits).to be_empty
+    expect(rewriter.rewrite).to eq('abc')
+  end
+
   it 'commits successful transactions and rolls back conflicts' do
     parsed = source('abcdef')
     rewriter = described_class.new(parsed)
