@@ -1,0 +1,200 @@
+# frozen_string_literal: true
+
+require 'astel/refactor'
+
+RSpec.describe Astel::Refactor do
+  def find_node(source, type, name: nil)
+    queue = [source.ast]
+    until queue.empty?
+      node = queue.shift
+      return node if node.is_a?(type) && (!name || node.name == name)
+
+      queue.concat(node.compact_child_nodes)
+    end
+  end
+
+  def rewritten(code)
+    source = Astel::SourceFile.from_string(code)
+    rewriter = Astel::Rewriter.new(source)
+    yield source, rewriter
+    result = rewriter.rewrite(validate: :parse)
+    [result, rewriter]
+  end
+
+  it 'is included by the opt-in require' do
+    expect(Astel::Rewriter.ancestors).to include(described_class)
+  end
+
+  it 'finds and removes keyword arguments across common layouts' do
+    cases = {
+      'field :x, String, required: true, null: false' => 'field :x, String, null: false',
+      'field :x, String, required: true' => 'field :x, String',
+      'field required: true, null: false' => 'field null: false',
+      'field required: true' => 'field',
+      "field(\n  :x,\n  required: true,\n  null: false,\n)" => "field(\n  :x,\n  null: false,\n)",
+      "field :x, required: true, # note\n  null: false" => "field :x, null: false",
+      'field :x, :required => true, null: false' => 'field :x, null: false',
+      'outer(field(:x, required: true))' => 'outer(field(:x))'
+    }
+
+    cases.each do |before, after|
+      result, = rewritten(before) do |source, rewriter|
+        call = find_node(source, Prism::CallNode, name: :field)
+        expect(rewriter.find_keyword_argument(call, :required)).to be_a(Prism::AssocNode)
+        rewriter.remove_keyword_argument(call, :required)
+      end
+      expect(result).to eq(after)
+    end
+  end
+
+  it 'replaces keyword keys and values for labels and hash rockets' do
+    {
+      'field property: :x' => 'field method: false',
+      'field :property => :x' => 'field :method => false'
+    }.each do |before, after|
+      result, = rewritten(before) do |source, rewriter|
+        call = find_node(source, Prism::CallNode, name: :field)
+        argument = rewriter.find_keyword_argument(call, :property)
+        rewriter.replace_keyword_key(argument, :method)
+        rewriter.replace_keyword_value(argument, 'false')
+      end
+      expect(result).to eq(after)
+    end
+  end
+
+  it 'inserts keyword arguments after positional arguments and within keyword hashes' do
+    cases = [
+      ['field', :last, 'field null: false'],
+      ['field(:x)', :first, 'field(:x, null: false)'],
+      ['field :x, required: true', :first, 'field :x, null: false, required: true'],
+      ['field :x, required: true', :last, 'field :x, required: true, null: false'],
+      ["field(\n  :x,\n  required: true,\n)", :last,
+       "field(\n  :x,\n  required: true,\n  null: false,\n)"]
+    ]
+
+    cases.each do |before, position, after|
+      result, = rewritten(before) do |source, rewriter|
+        rewriter.insert_keyword_argument(find_node(source, Prism::CallNode, name: :field),
+                                         'null: false', position: position)
+      end
+      expect(result).to eq(after)
+    end
+  end
+
+  it 'removes list elements with commas, comments, and trailing commas intact' do
+    cases = [
+      ['f(a, b, c)', [1], 'f(a, c)'],
+      ['f(a, b)', [1], 'f(a)'],
+      ['f(a, b)', [0], 'f(b)'],
+      ['f(a)', [0], 'f()'],
+      ['[a, b, c,]', [2], '[a, b,]'],
+      ['[a, b, c]', [0, 2], '[b]'],
+      ["f(\n  a,\n  b, # note\n  c,\n)", [1], "f(\n  a,\n  c,\n)"],
+      ["f(\n  a, # keep\n  b,\n)", [1], "f(\n  a, # keep\n)"]
+    ]
+
+    cases.each do |before, indexes, after|
+      result, rewriter = rewritten(before) do |source, rw|
+        arguments = find_node(source, before.start_with?('[') ? Prism::ArrayNode : Prism::ArgumentsNode)
+        elements = arguments.is_a?(Prism::ArgumentsNode) ? arguments.arguments : arguments.elements
+        rw.remove_list_elements(arguments, indexes.map { |index| elements[index] })
+      end
+      expect(result).to eq(after)
+      expect(rewriter.edits.length).to eq(1)
+    end
+  end
+
+  it 'inserts list elements in single-line and multiline collections' do
+    {
+      '[a, c]' => ['[a, b, c]', 1],
+      "[\n  a,\n]" => ["[\n  a,\n  b,\n]", 1]
+    }.each do |before, (after, index)|
+      result, = rewritten(before) do |source, rewriter|
+        rewriter.insert_list_element(find_node(source, Prism::ArrayNode), index, 'b')
+      end
+      expect(result).to eq(after)
+    end
+  end
+
+  it 'dedents, indents, and reindents text' do
+    source = Astel::SourceFile.from_string("class A\n  value\nend\n")
+    rewriter = Astel::Rewriter.new(source)
+    value = find_node(source, Prism::CallNode, name: :value)
+
+    expect(rewriter.indentation_of(value)).to eq('  ')
+    expect(rewriter.dedent("    one\n      two\n")).to eq("one\n  two\n")
+    expect(rewriter.indent("one\n\ntwo", level: 1)).to eq("  one\n\n  two")
+    expect(rewriter.reindent("    one\n      two", to: value)).to eq("  one\n    two")
+  end
+
+  it 'inserts into empty bodies and before visibility sections' do
+    result, = rewritten("class Empty\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), "def foo\nend")
+    end
+    expect(result).to eq("class Empty\n  def foo\n  end\nend\n")
+
+    before = "class Foo\n  def bar\n  end\n\n  private\n\n  def baz\n  end\nend\n"
+    result, = rewritten(before) do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), "def qux\nend", position: :before_private)
+    end
+    expect(result).to eq(
+      "class Foo\n  def bar\n  end\n\n  def qux\n  end\n\n  private\n\n  def baz\n  end\nend\n"
+    )
+  end
+
+  it 'inserts into module, method, singleton class, and block bodies' do
+    cases = [
+      ["module A\nend\n", Prism::ModuleNode, "module A\n  value\nend\n"],
+      ["def foo\nend\n", Prism::DefNode, "def foo\n  value\nend\n"],
+      ["class << self\nend\n", Prism::SingletonClassNode, "class << self\n  value\nend\n"],
+      ["items.each do\nend\n", Prism::BlockNode, "items.each do\n  value\nend\n"]
+    ]
+
+    cases.each do |before, type, after|
+      result, = rewritten(before) do |source, rewriter|
+        rewriter.insert_into_body(find_node(source, type), 'value')
+      end
+      expect(result).to eq(after)
+    end
+  end
+
+  it 'supports before and after body-node positions' do
+    before = "class A\n  one\n  three\nend\n"
+    result, = rewritten(before) do |source, rewriter|
+      klass = find_node(source, Prism::ClassNode)
+      one = find_node(source, Prism::CallNode, name: :one)
+      rewriter.insert_into_body(klass, 'two', position: { after: one })
+    end
+    expect(result).to eq("class A\n  one\n  two\n  three\nend\n")
+  end
+
+  it 'performs line-level edits' do
+    result, = rewritten("one\ntwo\n") do |source, rewriter|
+      two = find_node(source, Prism::CallNode, name: :two)
+      rewriter.insert_line_before(two, 'before')
+      rewriter.insert_line_after(two, 'after')
+    end
+    expect(result).to eq("one\nbefore\ntwo\nafter\n")
+
+    result, = rewritten("one; two\n") do |source, rewriter|
+      rewriter.remove_line(find_node(source, Prism::CallNode, name: :one))
+    end
+    expect(result).to eq("; two\n")
+
+    result, = rewritten("  one\n  two\n") do |source, rewriter|
+      rewriter.comment_out(find_node(source, Prism::CallNode, name: :one))
+    end
+    expect(result).to eq("  # one\n  two\n")
+  end
+
+  it 'finds and removes attached comments' do
+    before = "# lead\nfoo # tail\nbar\n"
+    result, = rewritten(before) do |source, rewriter|
+      foo = find_node(source, Prism::CallNode, name: :foo)
+      expect(rewriter.leading_comments(foo).map(&:slice)).to eq(['# lead'])
+      expect(rewriter.trailing_comment(foo).slice).to eq('# tail')
+      rewriter.remove_with_comments(foo)
+    end
+    expect(result).to eq("bar\n")
+  end
+end
