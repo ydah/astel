@@ -26,7 +26,7 @@ RSpec.describe 'Parser::Source::TreeRewriter compatibility' do
     random = Random.new(12_345)
     roots = [File.expand_path('../lib', __dir__), File.join(Gem.loaded_specs.fetch('prism').full_gem_path, 'lib')]
     sources = roots.flat_map { |root| Dir[File.join(root, '**/*.rb')] }.filter_map do |path|
-      content = File.binread(path)
+      content = File.binread(path).gsub("\r\n", "\n")
       content.force_encoding(Encoding::UTF_8) if content.ascii_only? && content.bytesize >= 40
     end
 
