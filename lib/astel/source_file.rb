@@ -17,10 +17,7 @@ module Astel
     def initialize(code, path:, version: nil)
       @path = path.to_s.freeze
       @version = normalize_version(version).freeze if version
-      raw_source = code.dup.freeze
-      options = { filepath: @path }
-      options[:version] = @version if @version
-      @parse_result = Prism.parse(raw_source, **options)
+      @parse_result = parse_source(code, path: @path, version: @version)
       @source = @parse_result.source.source.freeze
       @ast = @parse_result.value
       @comments = @parse_result.comments.freeze
@@ -55,8 +52,7 @@ module Astel
     def magic_comment?(name)
       pattern = /\A#\s*#{Regexp.escape(name.to_s)}\s*:\s*true\b/
       lines.first(2).any? do |line|
-        candidate = line.start_with?("\uFEFF") ? line.delete_prefix("\uFEFF") : line
-        candidate.match?(pattern)
+        line.delete_prefix("\uFEFF").match?(pattern)
       end
     end
 
@@ -105,10 +101,7 @@ module Astel
     end
 
     def newline
-      @newline ||= begin
-        crlf = source.b.scan(/\r\n/).length
-        crlf > source.count("\n") - crlf ? "\r\n" : "\n"
-      end
+      @newline ||= crlf_dominant? ? "\r\n" : "\n"
     end
 
     def indentation_at(byte_offset)
@@ -117,19 +110,34 @@ module Astel
     end
 
     def indent_unit
-      @indent_unit ||= begin
-        indentations = lines.filter_map { |line| line[/\A[ \t]+/] }
-        if indentations.any? { |indentation| indentation.include?("\t") }
-          "\t"
-        else
-          widths = [0, *indentations.map(&:bytesize)].uniq.sort
-          width = widths.each_cons(2).map { |left, right| right - left }.min
-          width ? ' ' * width : '  '
-        end
-      end
+      @indent_unit ||= detected_indent_unit
     end
 
     private
+
+    def parse_source(code, path:, version:)
+      options = { filepath: path }
+      options[:version] = version if version
+      Prism.parse(code.dup.freeze, **options)
+    end
+
+    def crlf_dominant?
+      crlf_count = source.b.scan(/\r\n/).length
+      crlf_count > source.count("\n") - crlf_count
+    end
+
+    def detected_indent_unit
+      indentations = lines.filter_map { |line| line[/\A[ \t]+/] }
+      return "\t" if indentations.any? { |indentation| indentation.include?("\t") }
+
+      space_indent_unit(indentations)
+    end
+
+    def space_indent_unit(indentations)
+      widths = [0, *indentations.map(&:bytesize)].uniq.sort
+      width = widths.each_cons(2).map { |left, right| right - left }.min
+      width ? ' ' * width : '  '
+    end
 
     def location(start_offset, end_offset)
       prism_source = @parse_result.source

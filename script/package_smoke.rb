@@ -27,10 +27,15 @@ Dir.mktmpdir('astel-package') do |directory|
     abort if defined?(Prism)
     abort unless Astel::VERSION == '0.2.0'
     abort unless Astel::SourceFile.from_string('value = 1').valid?
+    require 'astel/refactorable'
+    require 'astel/unified_diff'
     require 'astel/refactor'
     require 'astel/diff'
-    abort unless Astel::Rewriter.ancestors.include?(Astel::Refactor)
-    abort if Astel::Diff.unified('same', 'same', path: 'sample.rb') != ''
+    abort unless Astel::Rewriter.ancestors.include?(Astel::Refactorable)
+    abort unless Astel::Refactor.equal?(Astel::Refactorable)
+    abort unless Astel::Diff.equal?(Astel::UnifiedDiff)
+    abort unless Astel::RewriterDiff.equal?(Astel::Diffable)
+    abort if Astel::UnifiedDiff.unified('same', 'same', path: 'sample.rb') != ''
     abort unless defined?(Prism)
   RUBY
   smoke = Open3.capture3(environment, Gem.ruby, '-rastel', '-e', smoke_code)

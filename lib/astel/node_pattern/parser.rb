@@ -43,12 +43,15 @@ module Astel
         fields = []
         until accept(:rparen)
           error('unterminated node pattern') if current.type == :eof
-
-          name = consume(:identifier, 'expected attribute name').value.to_sym
-          consume(:colon, "expected ':' after attribute name")
-          fields << [name, parse_pattern]
+          fields << parse_field
         end
         [:node, type, fields.freeze]
+      end
+
+      def parse_field
+        name = consume(:identifier, 'expected attribute name').value.to_sym
+        consume(:colon, "expected ':' after attribute name")
+        [name, parse_pattern]
       end
 
       def parse_or

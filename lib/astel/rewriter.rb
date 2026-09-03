@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'rewriter/edit_index'
+
 module Astel
   class Rewriter
     class ConflictError < Error
@@ -26,85 +28,6 @@ module Astel
     Edit = Data.define(:start_offset, :end_offset, :replacement, :sequence) do
       def insertion?
         start_offset == end_offset
-      end
-    end
-
-    class EditIndex
-      include Enumerable
-
-      SPLIT_THRESHOLD = 256
-
-      def initialize
-        @blocks = []
-      end
-
-      def add(edit)
-        if @blocks.empty?
-          @blocks << [edit]
-          return
-        end
-
-        block_index, block, edit_index = insertion_position(edit)
-        conflict = conflict_at(block_index, block, edit_index) { |existing| yield existing }
-        return conflict if conflict
-
-        block.insert(edit_index, edit)
-        split(block_index, block) if block.length > SPLIT_THRESHOLD
-        nil
-      end
-
-      def find_conflict(edit)
-        return if @blocks.empty?
-
-        block_index, block, edit_index = insertion_position(edit)
-        conflict_at(block_index, block, edit_index) { |existing| yield existing }
-      end
-
-      def each
-        return enum_for(__method__) unless block_given?
-
-        @blocks.each do |block|
-          block.each { |edit| yield edit }
-        end
-      end
-
-      private
-
-      def insertion_position(edit)
-        block_index = block_index_for(edit)
-        block = @blocks.fetch(block_index)
-        edit_index = block.bsearch_index { |existing| ordered_after?(existing, edit) } || block.length
-        [block_index, block, edit_index]
-      end
-
-      def conflict_at(block_index, block, edit_index)
-        following = block[edit_index] || @blocks[block_index + 1]&.first
-        return following if following && yield(following)
-
-        preceding = if edit_index.positive?
-                      block[edit_index - 1]
-                    elsif block_index.positive?
-                      @blocks[block_index - 1].last
-                    end
-        return preceding if preceding && yield(preceding)
-
-        nil
-      end
-
-      def block_index_for(edit)
-        @blocks.bsearch_index { |block| ordered_after?(block.last, edit) } || @blocks.length - 1
-      end
-
-      def ordered_after?(existing, edit)
-        existing.start_offset > edit.start_offset ||
-          (existing.start_offset == edit.start_offset && existing.end_offset > edit.end_offset) ||
-          (existing.start_offset == edit.start_offset && existing.end_offset == edit.end_offset &&
-           existing.sequence > edit.sequence)
-      end
-
-      def split(block_index, block)
-        middle = block.length / 2
-        @blocks.insert(block_index + 1, block.slice!(middle, block.length - middle))
       end
     end
 
@@ -158,27 +81,16 @@ module Astel
     end
 
     def merge!(other)
-      unless other.is_a?(Rewriter) && other.source_file.equal?(@source_file)
-        raise ArgumentError, 'cannot merge edits for a different source'
+      validated_edits_from(other).each do |edit|
+        add_edit(edit.start_offset, edit.end_offset, edit.replacement)
       end
-
-      validation_index = EditIndex.new
-      @edit_index.each { |edit| validation_index.add(edit) { false } }
-      other.edits.each do |edit|
-        conflict = validation_index.find_conflict(edit) { |existing| conflict?(edit, existing) }
-        raise ConflictError.new(edit, conflict) if conflict
-
-        validation_index.add(edit) { false }
-      end
-      other.edits.each { |edit| add_edit(edit.start_offset, edit.end_offset, edit.replacement) }
       self
     end
 
     def transaction(raise_on_conflict: false)
-      staging = Rewriter.new(@source_file, duplicate_insertions: @duplicate_insertions)
-      staging.instance_variable_set(:@transaction_staging, true)
+      staging = transaction_staging
       yield staging
-      return transaction_failed if staging.instance_variable_get(:@transaction_failed)
+      return transaction_failed if transaction_failed?(staging)
 
       merge!(staging)
       true
@@ -190,6 +102,14 @@ module Astel
     end
 
     def rewrite(validate: false)
+      result = apply_edits
+      validate_result(result, validate)
+      result
+    end
+
+    private
+
+    def apply_edits
       source = @source_file.source
       result = String.new(capacity: source.bytesize + @result_size_delta, encoding: source.encoding)
       cursor = 0
@@ -201,25 +121,34 @@ module Astel
       end
 
       result << source.byteslice(cursor, source.bytesize - cursor)
-      validate_result(result, validate)
       result
     end
 
-    private
-
     def add_edit(start_offset, end_offset, replacement)
+      edit = build_edit(start_offset, end_offset, replacement)
+      register_edit(edit)
+      self
+    end
+
+    def build_edit(start_offset, end_offset, replacement)
       validate_offsets(start_offset, end_offset)
-      replacement = replacement.to_s.dup
-      unless Encoding.compatible?(@source_file.source, replacement)
-        raise Encoding::CompatibilityError,
-              "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
-      end
-      edit = Edit.new(
+      Edit.new(
         start_offset: start_offset,
         end_offset: end_offset,
-        replacement: replacement.freeze,
+        replacement: validated_replacement(replacement),
         sequence: @sequence
       )
+    end
+
+    def validated_replacement(replacement)
+      replacement = replacement.to_s.dup
+      return replacement.freeze if Encoding.compatible?(@source_file.source, replacement)
+
+      raise Encoding::CompatibilityError,
+            "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
+    end
+
+    def register_edit(edit)
       conflict = @edit_index.add(edit) { |existing| conflict?(edit, existing) }
       raise ConflictError.new(edit, conflict) if conflict
 
@@ -227,7 +156,34 @@ module Astel
       @result_size_delta += edit.replacement.bytesize - (edit.end_offset - edit.start_offset)
       @edits << edit
       @edits_snapshot = nil
-      self
+    end
+
+    def validated_edits_from(other)
+      raise ArgumentError, 'cannot merge edits for a different source' unless same_source_rewriter?(other)
+
+      validation_index = EditIndex.new
+      @edit_index.each { |edit| validation_index.add(edit) { false } }
+      other.edits.each do |edit|
+        conflict = validation_index.find_conflict(edit) { |existing| conflict?(edit, existing) }
+        raise ConflictError.new(edit, conflict) if conflict
+
+        validation_index.add(edit) { false }
+      end
+      other.edits
+    end
+
+    def same_source_rewriter?(other)
+      other.is_a?(Rewriter) && other.source_file.equal?(@source_file)
+    end
+
+    def transaction_staging
+      staging = Rewriter.new(@source_file, duplicate_insertions: @duplicate_insertions)
+      staging.instance_variable_set(:@transaction_staging, true)
+      staging
+    end
+
+    def transaction_failed?(staging)
+      staging.instance_variable_get(:@transaction_failed)
     end
 
     def offsets(location)
@@ -239,19 +195,29 @@ module Astel
     end
 
     def validate_offsets(start_offset, end_offset)
-      valid = start_offset.is_a?(Integer) && end_offset.is_a?(Integer) &&
-              start_offset >= 0 && start_offset <= end_offset && end_offset <= @source_file.source.bytesize
-      raise RangeError, 'edit range is outside the source' unless valid
+      raise RangeError, 'edit range is outside the source' unless valid_offsets?(start_offset, end_offset)
+    end
+
+    def valid_offsets?(start_offset, end_offset)
+      start_offset.is_a?(Integer) && end_offset.is_a?(Integer) &&
+        start_offset >= 0 && start_offset <= end_offset && end_offset <= @source_file.source.bytesize
     end
 
     def conflict?(left, right)
-      if @duplicate_insertions == :raise && left.insertion? && right.insertion?
-        return left.start_offset == right.start_offset
-      end
-      return left.start_offset > right.start_offset && left.start_offset < right.end_offset if left.insertion?
-      return right.start_offset > left.start_offset && right.start_offset < left.end_offset if right.insertion?
+      return true if duplicate_insertion_conflict?(left, right)
+      return insertion_inside?(left, right) if left.insertion?
+      return insertion_inside?(right, left) if right.insertion?
 
       left.start_offset < right.end_offset && right.start_offset < left.end_offset
+    end
+
+    def duplicate_insertion_conflict?(left, right)
+      @duplicate_insertions == :raise && left.insertion? && right.insertion? &&
+        left.start_offset == right.start_offset
+    end
+
+    def insertion_inside?(insertion, edit)
+      insertion.start_offset > edit.start_offset && insertion.start_offset < edit.end_offset
     end
 
     def transaction_failed

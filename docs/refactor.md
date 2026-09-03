@@ -1,11 +1,11 @@
 # Refactoring recipes
 
-Load the helpers explicitly. Requiring `astel/refactor` adds them to every
+Load the helpers explicitly. Requiring `astel/refactorable` adds them to every
 `Astel::Rewriter` instance.
 
 ```ruby
 require "astel"
-require "astel/refactor"
+require "astel/refactorable"
 
 source = Astel::SourceFile.parse(path: "example.rb")
 rewriter = Astel::Rewriter.new(source)

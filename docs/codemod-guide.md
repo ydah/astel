@@ -5,8 +5,8 @@ Astel and Prism alone.
 
 ```ruby
 require "astel"
-require "astel/refactor"
-require "astel/diff"
+require "astel/refactorable"
+require "astel/unified_diff"
 
 source = Astel::SourceFile.parse(path: "app/types/user_type.rb")
 raise "parse failed" unless source.valid?

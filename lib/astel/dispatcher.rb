@@ -32,7 +32,18 @@ module Astel
     end
 
     def self.install_traversal_method(type, node_class)
-      lines = [
+      source = traversal_method_source(type, node_class)
+      Traversal.class_eval(source, __FILE__, __LINE__)
+    end
+    private_class_method :install_traversal_method
+
+    def self.traversal_method_source(type, node_class)
+      [*callback_dispatch_source(type), *child_traversal_source(node_class), 'end'].join("\n")
+    end
+    private_class_method :traversal_method_source
+
+    def self.callback_dispatch_source(type)
+      [
         "def visit_#{type}(node)",
         "  callbacks = @callbacks[:#{type}]",
         '  if Astel::Dispatcher::CallbackList === callbacks',
@@ -41,34 +52,33 @@ module Astel
         '    callbacks.call(node)',
         '  end'
       ]
+    end
+    private_class_method :callback_dispatch_source
 
-      if defined?(Prism::Reflection)
-        append_reflected_children(lines, node_class)
+    def self.child_traversal_source(node_class)
+      unless defined?(Prism::Reflection)
+        return ['  node.child_nodes.reverse_each { |child| @stack << child if child }']
+      end
+
+      Prism::Reflection.fields_for(node_class).reverse_each.flat_map do |field|
+        reflected_child_source(field)
+      end
+    end
+    private_class_method :child_traversal_source
+
+    def self.reflected_child_source(field)
+      case field
+      when Prism::Reflection::NodeField
+        ["  @stack << node.#{field.name}"]
+      when Prism::Reflection::OptionalNodeField
+        ["  if (child = node.#{field.name})", '    @stack << child', '  end']
+      when Prism::Reflection::NodeListField
+        ["  node.#{field.name}.reverse_each { |child| @stack << child }"]
       else
-        lines << '  node.child_nodes.reverse_each { |child| @stack << child if child }'
-      end
-
-      lines << 'end'
-      Traversal.class_eval(lines.join("\n"), __FILE__, __LINE__)
-    end
-    private_class_method :install_traversal_method
-
-    def self.append_reflected_children(lines, node_class)
-      Prism::Reflection.fields_for(node_class).reverse_each do |field|
-        name = field.name
-        case field
-        when Prism::Reflection::NodeField
-          lines << "  @stack << node.#{name}"
-        when Prism::Reflection::OptionalNodeField
-          lines << "  if (child = node.#{name})"
-          lines << '    @stack << child'
-          lines << '  end'
-        when Prism::Reflection::NodeListField
-          lines << "  node.#{name}.reverse_each { |child| @stack << child }"
-        end
+        []
       end
     end
-    private_class_method :append_reflected_children
+    private_class_method :reflected_child_source
 
     NODE_CLASSES.each { |type, node_class| install_traversal_method(type, node_class) }
 
@@ -84,14 +94,7 @@ module Astel
       raise ArgumentError, "unknown Prism node type: #{node_type}" unless NODE_TYPES.include?(type)
       raise ArgumentError, 'callback must respond to call' unless callback.respond_to?(:call)
 
-      registered = @callbacks[type]
-      if registered.is_a?(CallbackList)
-        registered << callback
-      elsif registered
-        @callbacks[type] = CallbackList.new([registered, callback])
-      else
-        @callbacks[type] = callback
-      end
+      register_callback(type, callback)
       self
     end
 
@@ -100,6 +103,19 @@ module Astel
 
       Traversal.new(@callbacks).run(ast)
       self
+    end
+
+    private
+
+    def register_callback(type, callback)
+      registered = @callbacks[type]
+      if registered.is_a?(CallbackList)
+        registered << callback
+      elsif registered
+        @callbacks[type] = CallbackList.new([registered, callback])
+      else
+        @callbacks[type] = callback
+      end
     end
   end
 end

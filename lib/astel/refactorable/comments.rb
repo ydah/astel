@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Astel
-  module Refactor
+  module Refactorable
     def leading_comments(node)
       attach_comments
       node.location.leading_comments
@@ -17,14 +17,7 @@ module Astel
       trailing = trailing_comment(node)
       start_offset = comments.empty? ? node.location.start_offset : comments.first.location.start_offset
       end_offset = trailing ? trailing.location.end_offset : node.location.end_offset
-      first = @source_file.line_location(start_offset)
-      last = @source_file.line_location(end_offset - 1)
-      before = @source_file.source.byteslice(first.start_offset, start_offset - first.start_offset)
-      after = @source_file.source.byteslice(end_offset, last.end_offset - end_offset)
-      return remove(start_offset...end_offset) unless before.strip.empty? && after.strip.empty?
-
-      ending = @source_file.line_location_with_newline(end_offset - 1).end_offset
-      remove(first.start_offset...ending)
+      remove_lines_if_isolated(start_offset: start_offset, end_offset: end_offset)
     end
 
     private

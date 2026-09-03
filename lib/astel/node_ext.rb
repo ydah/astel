@@ -1,13 +1,7 @@
 # frozen_string_literal: true
 
-require 'prism'
+require_relative 'node_source_text'
 
 module Astel
-  module NodeExt
-    refine Prism::Node do
-      def source_text
-        location.slice
-      end
-    end
-  end
+  NodeExt = NodeSourceText
 end

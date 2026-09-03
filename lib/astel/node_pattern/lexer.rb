@@ -44,20 +44,20 @@ module Astel
         quote = advance
         value = +''
         until eof? || current == quote
-          if current == '\\'
-            advance
-            raise PatternError.new('unterminated escape', line: @line, column: @column) if eof?
-
-            escaped = advance
-            value << { 'n' => "\n", 'r' => "\r", 't' => "\t" }.fetch(escaped, escaped)
-          else
-            value << advance
-          end
+          value << (current == '\\' ? read_escaped_character : advance)
         end
         raise PatternError.new('unterminated string', line: line, column: column) if eof?
 
         advance
         token(:literal, value.freeze, line, column)
+      end
+
+      def read_escaped_character
+        advance
+        raise PatternError.new('unterminated escape', line: @line, column: @column) if eof?
+
+        escaped = advance
+        { 'n' => "\n", 'r' => "\r", 't' => "\t" }.fetch(escaped, escaped)
       end
 
       def read_number(line, column)

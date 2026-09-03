@@ -50,13 +50,18 @@ module Astel
         captures = []
 
         fields.each do |name, field_pattern|
-          variable = next_variable('value')
-          condition, field_captures = branch_for(field_pattern, variable)
-          conditions << "((#{variable} = #{value}.#{name}); #{condition})"
+          condition, field_captures = field_branch(name, field_pattern, value)
+          conditions << condition
           captures.concat(field_captures)
         end
 
         [conditions.join(' && '), captures]
+      end
+
+      def field_branch(name, pattern, value)
+        variable = next_variable('value')
+        condition, captures = branch_for(pattern, variable)
+        ["((#{variable} = #{value}.#{name}); #{condition})", captures]
       end
 
       def next_variable(prefix)

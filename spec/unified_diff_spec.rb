@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require 'astel/diff'
+require 'astel/unified_diff'
 require 'open3'
 require 'tmpdir'
 
-RSpec.describe Astel::Diff do
+RSpec.describe Astel::UnifiedDiff do
   it 'generates standard unified hunks' do
     before = "one\ntwo\nthree\nfour\n"
     after = "one\nTWO\nthree\nfour\nfive\n"

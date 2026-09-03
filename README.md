@@ -200,7 +200,7 @@ Extensions are opt-in and add no dependencies beyond Astel's core requirements.
 ### Refactoring helpers
 
 ```ruby
-require "astel/refactor"
+require "astel/refactorable"
 
 rewriter = Astel::Rewriter.new(source)
 rewriter.remove_keyword_argument(call_node, :required)
@@ -212,7 +212,7 @@ See [Refactoring recipes](docs/refactor.md) for the complete API and examples.
 ### Unified diffs
 
 ```ruby
-require "astel/diff"
+require "astel/unified_diff"
 
 puts rewriter.to_diff(context: 3)
 ```

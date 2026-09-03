@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Astel
-  module Refactor
+  module Refactorable
     def indentation_of(node)
       @source_file.indentation_at(node.location.start_offset)
     end
@@ -12,12 +12,7 @@ module Astel
     end
 
     def dedent(text)
-      widths = text.lines.filter_map do |line|
-        next if line.strip.empty?
-
-        line[/\A[ \t]*/].bytesize
-      end
-      width = widths.min || 0
+      width = dedentation_width(text)
       text.lines(chomp: false).map { |line| line.strip.empty? ? line : line.byteslice(width..) }.join
     end
 
@@ -29,39 +24,17 @@ module Astel
     def insert_into_body(node, source_text, position: :end)
       statements = body_statements(node)
       target, after, section_break = body_insertion_target(node, statements, position)
-      first_statement = statements&.body&.first
-      child_indent = if first_statement &&
-                        @source_file.line_at(first_statement.location.start_offset) !=
-                          @source_file.line_at(node.location.start_offset)
-                       indentation_of(first_statement)
-                     else
-                       "#{indentation_of(node)}#{@source_file.indent_unit}"
-                     end
-      content = format_body_source(source_text, child_indent)
+      content = format_body_source(source_text, body_child_indentation(node, statements))
+      return insert_body_source_after(target, content) if after
 
-      if after
-        line = @source_file.line_location_with_newline(target.location.end_offset - 1)
-        suffix = line_terminated?(line) ? '' : @source_file.newline
-        insert_after(line, "#{suffix}#{content}#{@source_file.newline}")
-      else
-        offset = target ? @source_file.line_start(target.location.start_offset) : body_closing_location(node).start_offset
-        prefix = needs_leading_newline?(offset) ? @source_file.newline : ''
-        suffix = section_break ? @source_file.newline * 2 : @source_file.newline
-        insert_before(offset...offset, "#{prefix}#{content}#{suffix}")
-      end
+      insert_body_source_before(node, target, content, section_break: section_break)
     end
 
     def remove_line(node)
-      location = node.location
-      first = @source_file.line_location(location.start_offset)
-      last_offset = [location.end_offset - 1, location.start_offset].max
-      last = @source_file.line_location(last_offset)
-      before = @source_file.source.byteslice(first.start_offset, location.start_offset - first.start_offset)
-      after = @source_file.source.byteslice(location.end_offset, last.end_offset - location.end_offset)
-      return remove(location) unless before.strip.empty? && after.strip.empty?
-
-      ending = @source_file.line_location_with_newline(last_offset).end_offset
-      remove(first.start_offset...ending)
+      remove_lines_if_isolated(
+        start_offset: node.location.start_offset,
+        end_offset: node.location.end_offset
+      )
     end
 
     def insert_line_before(node, text)
@@ -89,6 +62,51 @@ module Astel
     end
 
     private
+
+    def dedentation_width(text)
+      text.lines.filter_map do |line|
+        line[/\A[ \t]*/].bytesize unless line.strip.empty?
+      end.min || 0
+    end
+
+    def remove_lines_if_isolated(start_offset:, end_offset:)
+      first = @source_file.line_location(start_offset)
+      last_offset = [end_offset - 1, start_offset].max
+      last = @source_file.line_location(last_offset)
+      before = @source_file.source.byteslice(first.start_offset, start_offset - first.start_offset)
+      after = @source_file.source.byteslice(end_offset, last.end_offset - end_offset)
+      return remove(start_offset...end_offset) unless before.strip.empty? && after.strip.empty?
+
+      ending = @source_file.line_location_with_newline(last_offset).end_offset
+      remove(first.start_offset...ending)
+    end
+
+    def body_child_indentation(node, statements)
+      first_statement = statements&.body&.first
+      if first_statement &&
+         @source_file.line_at(first_statement.location.start_offset) != @source_file.line_at(node.location.start_offset)
+        return indentation_of(first_statement)
+      end
+
+      "#{indentation_of(node)}#{@source_file.indent_unit}"
+    end
+
+    def insert_body_source_after(target, content)
+      line = @source_file.line_location_with_newline(target.location.end_offset - 1)
+      prefix = line_terminated?(line) ? '' : @source_file.newline
+      insert_after(line, "#{prefix}#{content}#{@source_file.newline}")
+    end
+
+    def insert_body_source_before(node, target, content, section_break:)
+      offset = if target
+                 @source_file.line_start(target.location.start_offset)
+               else
+                 body_closing_location(node).start_offset
+               end
+      prefix = needs_leading_newline?(offset) ? @source_file.newline : ''
+      suffix = section_break ? @source_file.newline * 2 : @source_file.newline
+      insert_before(offset...offset, "#{prefix}#{content}#{suffix}")
+    end
 
     def body_statements(node)
       body = node.respond_to?(:body) ? node.body : nil

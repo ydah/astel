@@ -50,23 +50,23 @@ module Astel
         cached = COMPILER_CACHE[source]
         return cached if cached
 
-        tokens = Lexer.new(source).tokens
-        syntax = Parser.new(tokens).parse
-        predicate = PredicateCompiler.new.compile(syntax)
-        matcher = MatcherCompiler.new.compile(syntax) if captures?(syntax)
         COMPILER_CACHE.shift if COMPILER_CACHE.length >= COMPILER_CACHE_LIMIT
-        COMPILER_CACHE[source.dup.freeze] = [predicate, matcher].freeze
+        COMPILER_CACHE[source.dup.freeze] = compile_matchers(source)
       end
     end
     private_class_method :compiled_matchers
 
+    def self.compile_matchers(source)
+      syntax = Parser.new(Lexer.new(source).tokens).parse
+      predicate = PredicateCompiler.new.compile(syntax)
+      matcher = MatcherCompiler.new.compile(syntax) if captures?(syntax)
+      [predicate, matcher].freeze
+    end
+    private_class_method :compile_matchers
+
     def initialize(predicate, matcher)
       define_singleton_method(:match?, predicate)
-      return unless matcher
-
-      define_singleton_method(:match_captures, matcher)
-      singleton_class.send(:private, :match_captures)
-      extend CaptureMatching
+      install_capture_matcher(matcher) if matcher
     end
 
     def match(node)
@@ -75,6 +75,14 @@ module Astel
       captures = []
       yield captures if block_given?
       captures
+    end
+
+    private
+
+    def install_capture_matcher(matcher)
+      define_singleton_method(:match_captures, matcher)
+      singleton_class.send(:private, :match_captures)
+      extend CaptureMatching
     end
 
     def self.captures?(pattern)

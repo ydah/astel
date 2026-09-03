@@ -43,14 +43,18 @@ module Astel
 
         conditions = ["#{node_class.name} === #{value}"]
         fields.each do |name, pattern|
-          unless node_class.method_defined?(name)
-            raise PatternError.new("unknown #{type} attribute #{name}", line: 1, column: 1)
-          end
-
-          variable = next_variable
-          conditions << "((#{variable} = #{value}.#{name}); #{expression_for(pattern, variable)})"
+          conditions << field_condition(node_class, type, name, pattern, value)
         end
         conditions.join(' && ')
+      end
+
+      def field_condition(node_class, type, name, pattern, value)
+        unless node_class.method_defined?(name)
+          raise PatternError.new("unknown #{type} attribute #{name}", line: 1, column: 1)
+        end
+
+        variable = next_variable
+        "((#{variable} = #{value}.#{name}); #{expression_for(pattern, variable)})"
       end
 
       def next_variable

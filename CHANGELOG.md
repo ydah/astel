@@ -5,6 +5,9 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
+- Rename extension constants to `NodeSourceText`, `Refactorable`, `UnifiedDiff`, and `Diffable`
+- Keep the previous constants and require paths as compatibility aliases
+
 ## [0.2.0] - 2026-08-30
 
 - Add atomic `Rewriter#transaction` and `#merge!` operations

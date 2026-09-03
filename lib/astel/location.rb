@@ -70,8 +70,12 @@ module Astel
       adjusted_end = end_offset + ending
       adjusted_start_column = start_column + start
       adjusted_end_column = end_column + ending
-      if adjusted_start.negative? || adjusted_start > adjusted_end ||
-         adjusted_start_column.negative? || adjusted_end_column.negative?
+      unless valid_adjustment?(
+        start_offset: adjusted_start,
+        end_offset: adjusted_end,
+        start_column: adjusted_start_column,
+        end_column: adjusted_end_column
+      )
         raise RangeError, 'adjusted location is invalid'
       end
 
@@ -91,6 +95,12 @@ module Astel
 
     def end_point
       self.class.point(offset: end_offset, line: end_line, column: end_column)
+    end
+
+    private
+
+    def valid_adjustment?(start_offset:, end_offset:, start_column:, end_column:)
+      start_offset >= 0 && start_offset <= end_offset && start_column >= 0 && end_column >= 0
     end
   end
 end
