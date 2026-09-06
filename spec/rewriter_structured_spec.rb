@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require 'astel/structured_editing'
+require 'astel/rewriter/structured'
 
-RSpec.describe Astel::StructuredEditing do
+RSpec.describe Astel::Rewriter do
   def find_node(source, type, name: nil)
     queue = [source.ast]
     until queue.empty?
@@ -21,8 +21,10 @@ RSpec.describe Astel::StructuredEditing do
     [result, rewriter]
   end
 
-  it 'is included by the opt-in require' do
-    expect(Astel::Rewriter.ancestors).to include(described_class)
+  it 'loads structured methods through the opt-in require' do
+    expect(described_class.public_instance_methods).to include(:insert_into_body, :remove_keyword_argument)
+    expect(Astel.const_defined?(:StructuredEditing, false)).to be(false)
+    expect { described_class::Structured }.to raise_error(NameError, /private constant/)
   end
 
   it 'finds and removes keyword arguments across common layouts' do

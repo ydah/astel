@@ -5,7 +5,7 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
-- Add the primary opt-in extension APIs `Astel::NodeSourceText`, `Astel::StructuredEditing`, `Astel::UnifiedDiff`, and `Astel::Diffable`, loaded through their matching `astel/node_source_text`, `astel/structured_editing`, and `astel/unified_diff` require paths
+- Add the primary opt-in extension APIs `Astel::NodeSourceText`, `Astel::UnifiedDiff`, and `Astel::Diffable`, plus structured source-editing methods for `Astel::Rewriter` loaded through `astel/rewriter/structured`
 - Support operator, setter, Unicode, underscore, and quoted symbol names in `NodePattern` expressions
 - Keep `Astel::NodeExt`, `Astel::Refactor`, `Astel::Diff`, and `Astel::RewriterDiff`, together with their previous require paths, as compatibility aliases for the renamed extension APIs
 - Restrict `NodePattern` attributes to Prism node fields and side-effect-free node predicates; invalid node types and attributes now report their actual pattern position

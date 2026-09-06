@@ -1,11 +1,11 @@
 # Refactoring recipes
 
-Load the helpers explicitly. Requiring `astel/structured_editing` adds them to every
+Load the helpers explicitly. Requiring `astel/rewriter/structured` adds them to every
 `Astel::Rewriter` instance.
 
 ```ruby
 require "astel"
-require "astel/structured_editing"
+require "astel/rewriter/structured"
 
 source = Astel::SourceFile.parse(path: "example.rb")
 rewriter = Astel::Rewriter.new(source)

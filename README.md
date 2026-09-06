@@ -197,10 +197,10 @@ source.indent_unit
 
 Extensions are opt-in and add no dependencies beyond Astel's core requirements.
 
-### Refactoring helpers
+### Structured edits
 
 ```ruby
-require "astel/structured_editing"
+require "astel/rewriter/structured"
 
 rewriter = Astel::Rewriter.new(source)
 rewriter.remove_keyword_argument(call_node, :required)

@@ -27,12 +27,13 @@ Dir.mktmpdir('astel-package') do |directory|
     abort if defined?(Prism)
     abort unless Astel::VERSION == '0.2.0'
     abort unless Astel::SourceFile.from_string('value = 1').valid?
-    require 'astel/structured_editing'
-    require 'astel/unified_diff'
     require 'astel/refactor'
+    require 'astel/rewriter/structured'
+    require 'astel/unified_diff'
     require 'astel/diff'
-    abort unless Astel::Rewriter.ancestors.include?(Astel::StructuredEditing)
-    abort unless Astel::Refactor.equal?(Astel::StructuredEditing)
+    abort unless Astel::Rewriter.public_instance_methods.include?(:insert_into_body)
+    abort unless Astel::Rewriter.ancestors.include?(Astel::Refactor)
+    abort if Astel.const_defined?(:StructuredEditing, false)
     abort unless Astel::Diff.equal?(Astel::UnifiedDiff)
     abort unless Astel::RewriterDiff.equal?(Astel::Diffable)
     abort if Astel::UnifiedDiff.unified('same', 'same', path: 'sample.rb') != ''
