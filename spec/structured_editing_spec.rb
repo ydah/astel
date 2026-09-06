@@ -254,6 +254,53 @@ RSpec.describe Astel::StructuredEditing do
     expect(result).to eq("class A; one; \n  two\nend")
   end
 
+  it 'keeps beginning and after insertions inside an inline body' do
+    result, = rewritten('class A; one; end') do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), 'two', position: :beginning)
+    end
+    expect(Astel::SourceFile.from_string(result).ast.statements.body.first.body.body.map(&:name)).to eq(%i[two one])
+
+    result, = rewritten('class A; one; end') do |source, rewriter|
+      klass = find_node(source, Prism::ClassNode)
+      rewriter.insert_into_body(klass, 'two', position: { after: klass.body.body.first })
+    end
+    expect(Astel::SourceFile.from_string(result).ast.statements.body.first.body.body.map(&:name)).to eq(%i[one two])
+  end
+
+  it 'inserts into the normal body before rescue clauses' do
+    result, = rewritten("def value\n  work\nrescue\n  recover\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::DefNode), 'added', position: :beginning)
+    end
+    expect(result.index('added')).to be < result.index('work')
+
+    result, = rewritten("def value\n  work\nrescue\n  recover\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::DefNode), 'added')
+    end
+    expect(result.index('added')).to be < result.index('rescue')
+  end
+
+  it 'preserves closing indentation in nested bodies' do
+    result, = rewritten("module M\n  class A\n  end\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), 'value')
+    end
+    expect(result).to eq("module M\n  class A\n    value\n  end\nend\n")
+  end
+
+  it 'preserves multiline literal values in inserted source' do
+    result, = rewritten("class A\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), "TEXT = \"one\ntwo\"")
+    end
+    string = find_node(Astel::SourceFile.from_string(result), Prism::StringNode)
+    expect(string.unescaped).to eq("one\ntwo")
+
+    snippet = "def text\n  <<TEXT\nhello\nTEXT\nend"
+    result, = rewritten("class A\nend\n") do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), snippet)
+    end
+    string = find_node(Astel::SourceFile.from_string(result), Prism::StringNode)
+    expect(string.unescaped).to eq("hello\n")
+  end
+
   it 'does not treat targeted visibility calls as section markers' do
     before = "class A\n  private :foo\n  bar\nend\n"
     result, = rewritten(before) do |source, rewriter|
@@ -280,6 +327,16 @@ RSpec.describe Astel::StructuredEditing do
       rewriter.comment_out(find_node(source, Prism::CallNode, name: :one))
     end
     expect(result).to eq("  # one\n  two\n")
+
+    result, = rewritten("puts <<~TEXT\nhello\nTEXT\n") do |source, rewriter|
+      rewriter.insert_line_after(find_node(source, Prism::CallNode, name: :puts), 'after')
+    end
+    expect(result).to eq("puts <<~TEXT\nhello\nTEXT\nafter\n")
+
+    result, = rewritten("puts <<~TEXT\nhello\nTEXT\nnext_line\n") do |source, rewriter|
+      rewriter.remove_line(find_node(source, Prism::CallNode, name: :puts))
+    end
+    expect(result).to eq("next_line\n")
   end
 
   it 'finds and removes attached comments' do

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'source_indenter'
+
 module Astel
   module StructuredEditing
     def indentation_of(node)
@@ -25,7 +27,7 @@ module Astel
       statements = body_statements(node)
       target, after, section_break = body_insertion_target(node, statements, position)
       content = format_body_source(source_text, body_child_indentation(node, statements))
-      return insert_body_source_after(target, content) if after
+      return insert_body_source_after(node, target, content) if after
 
       insert_body_source_before(node, target, content, section_break: section_break)
     end
@@ -33,7 +35,7 @@ module Astel
     def remove_line(node)
       remove_lines_if_isolated(
         start_offset: node.location.start_offset,
-        end_offset: node.location.end_offset
+        end_offset: node_end_offset(node)
       )
     end
 
@@ -44,7 +46,7 @@ module Astel
     end
 
     def insert_line_after(node, text)
-      line = @source_file.line_location_with_newline(node.location.end_offset - 1)
+      line = @source_file.line_location_with_newline(node_end_offset(node) - 1)
       content = format_body_source(text, indentation_of(node))
       prefix = line_terminated?(line) ? '' : @source_file.newline
       insert_after(line, "#{prefix}#{content}#{@source_file.newline}")
@@ -74,7 +76,7 @@ module Astel
       last_offset = [end_offset - 1, start_offset].max
       last = @source_file.line_location(last_offset)
       before = @source_file.source.byteslice(first.start_offset, start_offset - first.start_offset)
-      after = @source_file.source.byteslice(end_offset, last.end_offset - end_offset)
+      after = @source_file.source.byteslice(end_offset...last.end_offset) || ''
       return remove(start_offset...end_offset) unless before.strip.empty? && after.strip.empty?
 
       ending = @source_file.line_location_with_newline(last_offset).end_offset
@@ -91,17 +93,23 @@ module Astel
       "#{indentation_of(node)}#{@source_file.indent_unit}"
     end
 
-    def insert_body_source_after(target, content)
-      line = @source_file.line_location_with_newline(target.location.end_offset - 1)
+    def insert_body_source_after(node, target, content)
+      if inline_body_end?(node, target)
+        return insert_after(target.location, "#{@source_file.newline}#{content}")
+      end
+
+      line = @source_file.line_location_with_newline(node_end_offset(target) - 1)
       prefix = line_terminated?(line) ? '' : @source_file.newline
       insert_after(line, "#{prefix}#{content}#{@source_file.newline}")
     end
 
     def insert_body_source_before(node, target, content, section_break:)
+      return insert_inline_body_source(target, content) if inline_body_start?(node, target)
+
       offset = if target
                  @source_file.line_start(target.location.start_offset)
                else
-                 body_closing_location(node).start_offset
+                 body_insertion_offset(node)
                end
       prefix = needs_leading_newline?(offset) ? @source_file.newline : ''
       suffix = section_break ? @source_file.newline * 2 : @source_file.newline
@@ -110,7 +118,8 @@ module Astel
 
     def body_statements(node)
       body = node.respond_to?(:body) ? node.body : nil
-      body if body.is_a?(Prism::StatementsNode)
+      return body if body.is_a?(Prism::StatementsNode)
+      return body.statements if body.is_a?(Prism::BeginNode)
     end
 
     def body_closing_location(node)
@@ -118,6 +127,23 @@ module Astel
       return node.closing_loc if node.respond_to?(:closing_loc) && node.closing_loc
 
       raise ArgumentError, 'node does not have a delimited body'
+    end
+
+    def body_insertion_offset(node)
+      location = normal_body_boundary(node)
+      line_start = @source_file.line_start(location.start_offset)
+      prefix = @source_file.source.byteslice(line_start, location.start_offset - line_start)
+      prefix.strip.empty? ? line_start : location.start_offset
+    end
+
+    def normal_body_boundary(node)
+      body = node.respond_to?(:body) ? node.body : nil
+      if body.is_a?(Prism::BeginNode)
+        return body.rescue_clause.keyword_loc if body.rescue_clause
+        return body.else_clause.else_keyword_loc if body.else_clause
+        return body.ensure_clause.ensure_keyword_loc if body.ensure_clause
+      end
+      body_closing_location(node)
     end
 
     def body_insertion_target(node, statements, position)
@@ -141,8 +167,24 @@ module Astel
     end
 
     def format_body_source(text, indentation)
-      normalized = dedent(text.to_s).gsub(/\r?\n/, @source_file.newline).delete_suffix(@source_file.newline)
-      normalized.lines(chomp: false).map { |line| line.strip.empty? ? line : "#{indentation}#{line}" }.join
+      SourceIndenter.new(text.to_s, indentation: indentation,
+                         newline: @source_file.newline).call
+    end
+
+    def inline_body_start?(node, target)
+      target && @source_file.line_at(target.location.start_offset) ==
+        @source_file.line_at(node.location.start_offset)
+    end
+
+    def inline_body_end?(node, target)
+      @source_file.line_at(target.location.end_offset) ==
+        @source_file.line_at(body_closing_location(node).start_offset)
+    end
+
+    def insert_inline_body_source(target, content)
+      indentation = content[/\A[ \t]*/]
+      replacement = "#{content.delete_prefix(indentation)}#{@source_file.newline}#{indentation}"
+      insert_before(target.location, replacement)
     end
 
     def needs_leading_newline?(offset)
