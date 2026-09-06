@@ -23,11 +23,19 @@ module Astel
     end
 
     def replace_keyword_key(assoc_node, name)
+      if implicit_keyword_value?(assoc_node)
+        return replace(assoc_node.location, "#{name}: #{assoc_node.value.value.name}")
+      end
+
       replacement = assoc_node.operator_loc ? ":#{name}" : "#{name}:"
       replace(assoc_node.key.location, replacement)
     end
 
     def replace_keyword_value(assoc_node, replacement)
+      if implicit_keyword_value?(assoc_node)
+        return replace(assoc_node.location, "#{@source_file.slice(assoc_node.key.location)} #{replacement}")
+      end
+
       replace(assoc_node.value.location, replacement)
     end
 
@@ -48,13 +56,16 @@ module Astel
 
     def remove_sole_keyword_argument(call_node, keyword_hash)
       if call_node.arguments.arguments.one? && !call_node.opening_loc
-        return remove(call_node.message_loc.end_offset...keyword_hash.location.end_offset)
+        ending = call_node.block&.location&.start_offset || keyword_hash.location.end_offset
+        replacement = call_node.block ? ' ' : ''
+        return replace(call_node.message_loc.end_offset...ending, replacement)
       end
 
       remove_list_element(call_node.arguments, keyword_hash)
     end
 
     def insert_first_keyword_argument(call_node, text)
+      return insert_keyword_before_block(call_node, text) if call_node.block
       return insert_into_empty_delimited(call_node, text) if call_node.opening_loc && call_node.closing_loc
 
       location = call_node.opening_loc || call_node.message_loc
@@ -71,10 +82,45 @@ module Astel
     end
 
     def keyword_name(assoc_node)
+      return unless assoc_node.is_a?(Prism::AssocNode)
+
       key = assoc_node.key
       key.unescaped.to_sym if key.is_a?(Prism::SymbolNode)
     end
 
+    def implicit_keyword_value?(assoc_node)
+      assoc_node.value.is_a?(Prism::ImplicitNode)
+    end
+
+    def insert_keyword_before_block(call_node, text)
+      block = call_node.block
+      separator = if @source_file.line_at(block.location.start_offset) ==
+                     @source_file.line_at((call_node.opening_loc || call_node.message_loc).end_offset)
+                    ', '
+                  else
+                    ",#{@source_file.newline}#{indentation_of(block)}"
+                  end
+      insert_before(block.location, "#{text}#{separator}")
+    end
+
+    def heredoc_ranges(node)
+      queue = [node]
+      ranges = []
+      until queue.empty?
+        current = queue.shift
+        queue.concat(current.compact_child_nodes)
+        next unless current.respond_to?(:heredoc?) && current.heredoc? && current.closing_loc
+
+        content = current.respond_to?(:content_loc) && current.content_loc
+        start_offset = content&.start_offset || current.compact_child_nodes.map(&:location).map(&:start_offset).min
+        ranges << (start_offset...current.closing_loc.end_offset) if start_offset
+      end
+      ranges
+    end
+
+    def node_end_offset(node)
+      [node.location.end_offset, *heredoc_ranges(node).map(&:end)].max
+    end
   end
 end
 

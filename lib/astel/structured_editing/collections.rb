@@ -16,7 +16,14 @@ module Astel
       content = content_without_elements(
         elements, indexes, start_offset: start_offset, end_offset: trailing_end
       )
-      replace(start_offset...trailing_end, content)
+      extra_ranges = indexes.flat_map { |index| heredoc_ranges(elements[index]) }
+      return replace(start_offset...trailing_end, content) if extra_ranges.empty?
+
+      transaction(raise_on_conflict: true) do |rewriter|
+        rewriter.replace(start_offset...trailing_end, content)
+        extra_ranges.each { |range| rewriter.remove(range) }
+      end
+      self
     end
 
     def insert_list_element(collection_node, index, text)
@@ -49,17 +56,18 @@ module Astel
     end
 
     def content_without_elements(elements, indexes, start_offset:, end_offset:)
-      content = @source_file.source.byteslice(start_offset, end_offset - start_offset).dup
+      content = @source_file.source.byteslice(start_offset, end_offset - start_offset).b
       deletion_ranges(elements, indexes, end_offset).reverse_each do |from, to, replacement|
-        content[(from - start_offset)...(to - start_offset)] = replacement
+        content.bytesplice(from - start_offset, to - from, replacement.b)
       end
-      content
+      content.force_encoding(@source_file.source.encoding)
     end
 
     def list_separator(collection_node, adjacent_element)
-      return ', ' unless multiline_collection?(collection_node)
+      separator = percent_list?(collection_node) ? '' : ','
+      return "#{separator} " unless multiline_collection?(collection_node)
 
-      ",#{@source_file.newline}#{indentation_of(adjacent_element)}"
+      "#{separator}#{@source_file.newline}#{indentation_of(adjacent_element)}"
     end
 
     def collection_elements(collection_node)
@@ -91,15 +99,29 @@ module Astel
       has_trailing_comma = last == elements.length - 1 && trailing_end > elements.last.location.end_offset
       to = has_trailing_comma ? trailing_end : elements[last].location.end_offset
       between = @source_file.source.byteslice(from, elements[first].location.start_offset - from)
-      replacement = tail_deletion_replacement(between, trailing_comma: has_trailing_comma)
+      replacement = tail_deletion_replacement(
+        between,
+        trailing_comma: has_trailing_comma,
+        line_break_follows: line_break_follows?(to)
+      )
       [from, to, replacement]
     end
 
-    def tail_deletion_replacement(separator, trailing_comma:)
-      return separator.include?('#') ? separator.rstrip : ',' if trailing_comma
-      return separator.sub(',', '').rstrip if separator.include?('#')
+    def tail_deletion_replacement(separator, trailing_comma:, line_break_follows:)
+      replacement = if trailing_comma
+                      separator.include?('#') ? trim_trailing_horizontal_space(separator) : ','
+                    elsif separator.include?('#')
+                      trim_trailing_horizontal_space(separator.sub(',', ''))
+                    else
+                      return ''
+                    end
+      line_break_follows ? replacement.delete_suffix("\r\n").delete_suffix("\n") : replacement
+    end
 
-      ''
+    def line_break_follows?(offset)
+      source = @source_file.source
+      offset += 1 while [32, 9].include?(source.getbyte(offset))
+      [10, 13].include?(source.getbyte(offset))
     end
 
     def trailing_comma_end(element)
@@ -118,6 +140,15 @@ module Astel
       collection_node.is_a?(Prism::KeywordHashNode) && !prefix.empty? && prefix.strip.empty?
     end
 
+    def percent_list?(collection_node)
+      collection_node.is_a?(Prism::ArrayNode) &&
+        collection_node.opening_loc&.slice&.match?(/\A%[wWiI]/)
+    end
+
+    def trim_trailing_horizontal_space(text)
+      text.sub(/[ \t]+\z/, '')
+    end
+
     def insert_into_empty_delimited(node, text)
       opening = node.opening_loc
       closing = node.closing_loc
@@ -128,9 +159,8 @@ module Astel
       return insert_after(opening, text) unless interior.include?("\n")
 
       indentation = @source_file.indentation_at(closing.start_offset)
-      replacement = "#{@source_file.newline}#{indentation}#{@source_file.indent_unit}#{text}" \
-                    "#{@source_file.newline}#{indentation}"
-      replace(opening.end_offset...closing.start_offset, replacement)
+      offset = @source_file.line_start(closing.start_offset)
+      insert_before(offset...offset, "#{indentation}#{@source_file.indent_unit}#{text}#{@source_file.newline}")
     end
   end
 end

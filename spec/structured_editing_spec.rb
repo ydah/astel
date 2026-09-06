@@ -54,6 +54,29 @@ RSpec.describe Astel::StructuredEditing do
     end
   end
 
+  it 'expands omitted keyword values before replacing their key or value' do
+    result, = rewritten('field property:') do |source, rewriter|
+      argument = rewriter.find_keyword_argument(find_node(source, Prism::CallNode, name: :field), :property)
+      rewriter.replace_keyword_value(argument, '42')
+    end
+    expect(result).to eq('field property: 42')
+
+    result, = rewritten('field property:') do |source, rewriter|
+      argument = rewriter.find_keyword_argument(find_node(source, Prism::CallNode, name: :field), :property)
+      rewriter.replace_keyword_key(argument, :method)
+    end
+    expect(result).to eq('field method: property')
+  end
+
+  it 'ignores keyword splats while finding explicit keyword arguments' do
+    source = Astel::SourceFile.from_string('field **options, required: true')
+    rewriter = Astel::Rewriter.new(source)
+    call = find_node(source, Prism::CallNode, name: :field)
+
+    expect(rewriter.find_keyword_argument(call, :required)).to be_a(Prism::AssocNode)
+    expect(rewriter.find_keyword_argument(call, :missing)).to be_nil
+  end
+
   it 'inserts keyword arguments after positional arguments and within keyword hashes' do
     cases = [
       ['field', :last, 'field null: false'],
@@ -72,6 +95,23 @@ RSpec.describe Astel::StructuredEditing do
       end
       expect(result).to eq(after)
     end
+  end
+
+  it 'preserves block forwarding while inserting or removing a sole keyword' do
+    {
+      'field(&block)' => 'field(null: false, &block)',
+      "field(\n  &block\n)\n" => "field(\n  null: false,\n  &block\n)\n"
+    }.each do |before, after|
+      result, = rewritten(before) do |source, rewriter|
+        rewriter.insert_keyword_argument(find_node(source, Prism::CallNode, name: :field), 'null: false')
+      end
+      expect(result).to eq(after)
+    end
+
+    result, = rewritten('field null: false, &block') do |source, rewriter|
+      rewriter.remove_keyword_argument(find_node(source, Prism::CallNode, name: :field), :null)
+    end
+    expect(result).to eq('field &block')
   end
 
   it 'removes list elements with commas, comments, and trailing commas intact' do
@@ -97,6 +137,28 @@ RSpec.describe Astel::StructuredEditing do
     end
   end
 
+  it 'removes list elements by byte offset and retains comment newlines' do
+    result, = rewritten('["あ", 1, 2]') do |source, rewriter|
+      array = find_node(source, Prism::ArrayNode)
+      rewriter.remove_list_element(array, array.elements.first)
+    end
+    expect(result).to eq('[1, 2]')
+
+    result, = rewritten("field(a, # keep\n  b)") do |source, rewriter|
+      arguments = find_node(source, Prism::ArgumentsNode)
+      rewriter.remove_list_element(arguments, arguments.arguments.last)
+    end
+    expect(result).to eq("field(a # keep\n)")
+  end
+
+  it 'removes heredoc arguments with their bodies and terminators' do
+    result, = rewritten("field(<<~TEXT, 1)\nvalue\nTEXT\n") do |source, rewriter|
+      arguments = find_node(source, Prism::ArgumentsNode)
+      rewriter.remove_list_element(arguments, arguments.arguments.first)
+    end
+    expect(result).to eq("field(1)\n")
+  end
+
   it 'inserts list elements in single-line and multiline collections' do
     {
       '[a, c]' => ['[a, b, c]', 1],
@@ -108,6 +170,18 @@ RSpec.describe Astel::StructuredEditing do
       end
       expect(result).to eq(after)
     end
+  end
+
+  it 'uses whitespace separators for percent lists and preserves comments in empty lists' do
+    result, = rewritten('%w[a c]') do |source, rewriter|
+      rewriter.insert_list_element(find_node(source, Prism::ArrayNode), 1, 'b')
+    end
+    expect(result).to eq('%w[a b c]')
+
+    result, = rewritten("[\n  # keep this note\n]\n") do |source, rewriter|
+      rewriter.insert_list_element(find_node(source, Prism::ArrayNode), 0, '1')
+    end
+    expect(result).to eq("[\n  # keep this note\n  1\n]\n")
   end
 
   it 'dedents, indents, and reindents text' do
