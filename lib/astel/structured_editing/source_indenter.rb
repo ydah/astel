@@ -32,7 +32,7 @@ module Astel
       private
 
       def protected_source_ranges
-        parsed = Prism.parse(@source)
+        parsed, prefix_length = parse_source
         raise ArgumentError, 'source text must be valid Ruby' unless parsed.errors.empty?
 
         queue = [parsed.value]
@@ -42,7 +42,14 @@ module Astel
           ranges << (content.start_offset...content.end_offset) if content
           ranges << (node.closing_loc.start_offset...node.closing_loc.end_offset) if
             node.respond_to?(:heredoc?) && node.heredoc? && node.closing_loc
-        end
+        end.map { |range| (range.begin - prefix_length)...(range.end - prefix_length) }
+      end
+
+      def parse_source
+        return [Prism.parse(@source), 0] if @source.encoding == Encoding::UTF_8 || @source.ascii_only?
+
+        prefix = "# encoding: #{@source.encoding.name}\n".encode(@source.encoding)
+        [Prism.parse(prefix + @source), prefix.bytesize]
       end
 
       def dedentation_width(protected_ranges)

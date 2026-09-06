@@ -267,6 +267,17 @@ RSpec.describe Astel::StructuredEditing do
     expect(result).to include("  def value\r\n    1\r\n  end\r\n".encode(Encoding::SHIFT_JIS))
   end
 
+  it 'inserts non-UTF-8 source text containing non-ASCII characters' do
+    code = "# encoding: Shift_JIS\nclass A\nend\n".encode(Encoding::SHIFT_JIS)
+    snippet = "TEXT = \"日本\n語\"".encode(Encoding::SHIFT_JIS)
+    result, = rewritten(code) do |source, rewriter|
+      rewriter.insert_into_body(find_node(source, Prism::ClassNode), snippet)
+    end
+
+    expect(result.encoding).to eq(Encoding::SHIFT_JIS)
+    expect(result).to include("  TEXT = \"日本\n語\"\n".encode(Encoding::SHIFT_JIS))
+  end
+
   it 'supports before and after body-node positions' do
     before = "class A\n  one\n  three\nend\n"
     result, = rewritten(before) do |source, rewriter|
