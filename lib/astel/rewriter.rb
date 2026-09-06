@@ -141,9 +141,9 @@ module Astel
     end
 
     def validated_replacement(replacement)
-      replacement = replacement.to_s.dup
-      return replacement.freeze if Encoding.compatible?(@source_file.source, replacement)
-
+      replacement = replacement.to_s
+      replacement.encode(@source_file.source.encoding).freeze
+    rescue EncodingError
       raise Encoding::CompatibilityError,
             "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
     end

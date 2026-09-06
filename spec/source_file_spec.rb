@@ -57,6 +57,12 @@ RSpec.describe Astel::SourceFile do
 
       expect(source.magic_comment?(:frozen_string_literal)).to be(true)
       expect(source.magic_comment?(:other)).to be(false)
+      expect(described_class.from_string("# -*- frozen_string_literal: true -*-\n")
+        .magic_comment?(:frozen_string_literal)).to be(true)
+      expect(described_class.from_string("x = 1\n# frozen_string_literal: true\n")
+        .magic_comment?(:frozen_string_literal)).to be(false)
+      expect(described_class.from_string("# coding: ISO-8859-1\n# é\n".encode(Encoding::ISO_8859_1))
+        .magic_comment?(:frozen_string_literal)).to be(false)
     end
 
     it 'maps byte offsets to lines, columns, and line locations' do
@@ -96,6 +102,18 @@ RSpec.describe Astel::SourceFile do
       expect(source.newline).to eq("\r\n")
       expect(source.indentation_at(5)).to eq('  ')
       expect(source.indent_unit).to eq('  ')
+    end
+
+    it 'returns an empty line range at EOF after a newline' do
+      ["x\n", "x\r\n"].each do |code|
+        source = described_class.from_string(code)
+        eof = source.source.bytesize
+
+        expect(source.line_start(eof)).to eq(eof)
+        expect(source.line_end(eof)).to eq(eof)
+        expect(source.line_location(eof).range).to eq(eof...eof)
+        expect(source.indentation_at(eof)).to eq('')
+      end
     end
 
     it 'preserves bytes and encodings when rewritten without edits' do

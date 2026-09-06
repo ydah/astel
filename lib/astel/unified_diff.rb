@@ -13,7 +13,8 @@ module Astel
       operations = operations(before.lines(chomp: false), after.lines(chomp: false))
       annotated = annotate(operations)
       hunks = hunk_ranges(annotated, context)
-      output = +"--- a/#{path}\n+++ b/#{path}\n"
+      output = String.new(encoding: Encoding::BINARY)
+      output << '--- a/'.b << path.to_s.b << "\n+++ b/".b << path.to_s.b << "\n".b
       hunks.each { |range| append_hunk(output, annotated[range]) }
       output
     end
@@ -131,7 +132,7 @@ module Astel
 
     def append_hunk_entry(output, entry)
       marker = { equal: ' ', delete: '-', insert: '+' }.fetch(entry[:type])
-      output << marker << entry[:line]
+      output << marker << entry[:line].b
       output << "\n\\ No newline at end of file\n" unless entry[:line].end_with?("\n")
     end
     private_class_method :append_hunk_entry

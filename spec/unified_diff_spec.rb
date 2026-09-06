@@ -36,6 +36,16 @@ RSpec.describe Astel::UnifiedDiff do
     expect { described_class.unified('a', 'b', path: 'x', context: -1) }.to raise_error(ArgumentError)
   end
 
+  it 'combines a UTF-8 path with non-UTF-8 source bytes' do
+    before = "# encoding: Shift_JIS\nx = '日本語'\n".encode(Encoding::SHIFT_JIS)
+    after = "# encoding: Shift_JIS\nx = '日本語!'\n".encode(Encoding::SHIFT_JIS)
+
+    diff = described_class.unified(before, after, path: '日本語.rb')
+
+    expect(diff.encoding).to eq(Encoding::BINARY)
+    expect(diff).to include("x = '日本語'".encode(Encoding::SHIFT_JIS).b)
+  end
+
   it 'produces output accepted by git apply' do
     before = "one\ntwo\nthree\n"
     after = "one\nchanged\nthree\nadded\n"

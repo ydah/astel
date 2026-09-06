@@ -190,6 +190,15 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.edits).to be_empty
   end
 
+  it 'preserves the source encoding when ASCII source bytes hide an incompatible replacement' do
+    parsed = source("# encoding: Shift_JIS\nx = \"a\"\n".encode(Encoding::SHIFT_JIS))
+    rewriter = described_class.new(parsed)
+    string = parsed.ast.statements.body.first.value
+
+    expect { rewriter.replace(string.location, '"é"') }.to raise_error(EncodingError)
+    expect(rewriter.edits).to be_empty
+  end
+
   it 'detects conflicts when edits are registered out of source order' do
     rewriter = described_class.new(source('abcdefghij'))
     rewriter.replace(6...8, 'G')

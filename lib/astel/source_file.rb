@@ -50,9 +50,8 @@ module Astel
     end
 
     def magic_comment?(name)
-      pattern = /\A#\s*#{Regexp.escape(name.to_s)}\s*:\s*true\b/
-      lines.first(2).any? do |line|
-        line.delete_prefix("\uFEFF").match?(pattern)
+      @parse_result.magic_comments.any? do |comment|
+        comment.key == name.to_s && comment.value == 'true' && effective_magic_comment?(comment)
       end
     end
 
@@ -81,9 +80,10 @@ module Astel
 
     def line_end(byte_offset)
       validate_offset!(byte_offset)
+      start = line_start(byte_offset)
       ending = @parse_result.source.line_end(byte_offset)
-      ending -= 1 if ending.positive? && source.getbyte(ending - 1) == 10
-      ending -= 1 if ending.positive? && source.getbyte(ending - 1) == 13
+      ending -= 1 if ending > start && source.getbyte(ending - 1) == 10
+      ending -= 1 if ending > start && source.getbyte(ending - 1) == 13
       ending
     end
 
@@ -114,6 +114,11 @@ module Astel
     end
 
     private
+
+    def effective_magic_comment?(comment)
+      line = @parse_result.source.line(comment.key_loc.start_offset)
+      line == 1 || (line == 2 && source.b.start_with?('#!'.b))
+    end
 
     def parse_source(code, path:, version:)
       options = { filepath: path }
