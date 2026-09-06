@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative 'refactorable'
+require_relative 'structured_editing'
 
 module Astel
-  Refactor = Refactorable
+  Refactor = StructuredEditing
 end

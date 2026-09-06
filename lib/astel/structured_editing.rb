@@ -3,7 +3,7 @@
 require_relative '../astel'
 
 module Astel
-  module Refactorable
+  module StructuredEditing
     def find_keyword_argument(call_node, name)
       keyword_hashes(call_node).each do |keyword_hash|
         match = keyword_hash.elements.find { |element| keyword_name(element) == name.to_sym }
@@ -78,8 +78,8 @@ module Astel
   end
 end
 
-require_relative 'refactorable/collections'
-require_relative 'refactorable/formatting'
-require_relative 'refactorable/comments'
+require_relative 'structured_editing/collections'
+require_relative 'structured_editing/formatting'
+require_relative 'structured_editing/comments'
 
-Astel::Rewriter.include(Astel::Refactorable)
+Astel::Rewriter.include(Astel::StructuredEditing)

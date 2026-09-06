@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Astel
-  module Refactorable
+  module StructuredEditing
     def leading_comments(node)
       attach_comments
       node.location.leading_comments

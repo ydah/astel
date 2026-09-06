@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Astel
-  module Refactorable
+  module StructuredEditing
     def indentation_of(node)
       @source_file.indentation_at(node.location.start_offset)
     end

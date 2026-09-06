@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require 'astel/refactorable'
+require 'astel/structured_editing'
 
-RSpec.describe Astel::Refactorable do
+RSpec.describe Astel::StructuredEditing do
   def find_node(source, type, name: nil)
     queue = [source.ast]
     until queue.empty?

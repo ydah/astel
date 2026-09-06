@@ -5,7 +5,7 @@ Astel and Prism alone.
 
 ```ruby
 require "astel"
-require "astel/refactorable"
+require "astel/structured_editing"
 require "astel/unified_diff"
 
 source = Astel::SourceFile.parse(path: "app/types/user_type.rb")

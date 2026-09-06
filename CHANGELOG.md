@@ -5,7 +5,7 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
-- Rename extension constants to `NodeSourceText`, `Refactorable`, `UnifiedDiff`, and `Diffable`
+- Rename extension constants to `NodeSourceText`, `StructuredEditing`, `UnifiedDiff`, and `Diffable`
 - Keep the previous constants and require paths as compatibility aliases
 
 ## [0.2.0] - 2026-08-30

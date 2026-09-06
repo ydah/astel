@@ -200,7 +200,7 @@ Extensions are opt-in and add no dependencies beyond Astel's core requirements.
 ### Refactoring helpers
 
 ```ruby
-require "astel/refactorable"
+require "astel/structured_editing"
 
 rewriter = Astel::Rewriter.new(source)
 rewriter.remove_keyword_argument(call_node, :required)

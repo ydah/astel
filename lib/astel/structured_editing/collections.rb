@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Astel
-  module Refactorable
+  module StructuredEditing
     def remove_list_element(collection_node, element_node)
       remove_list_elements(collection_node, [element_node])
     end
