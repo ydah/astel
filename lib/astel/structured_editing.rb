@@ -56,12 +56,29 @@ module Astel
 
     def remove_sole_keyword_argument(call_node, keyword_hash)
       if call_node.arguments.arguments.one? && !call_node.opening_loc
+        preserved = remove_commented_keyword_before_block(call_node, keyword_hash)
+        return preserved if preserved
+
         ending = call_node.block&.location&.start_offset || keyword_hash.location.end_offset
         replacement = call_node.block ? ' ' : ''
         return replace(call_node.message_loc.end_offset...ending, replacement)
       end
 
       remove_list_element(call_node.arguments, keyword_hash)
+    end
+
+    def remove_commented_keyword_before_block(call_node, keyword_hash)
+      block = call_node.block
+      return unless block.is_a?(Prism::BlockArgumentNode)
+
+      source = @source_file.source
+      separator = source.byteslice(keyword_hash.location.end_offset,
+                                   block.location.start_offset - keyword_hash.location.end_offset)
+      return unless separator.include?('#')
+
+      separator = separator.sub(/\A[ \t]*,[ \t]*/, '')
+      replacement = "(#{separator}#{@source_file.slice(block.location)})"
+      replace(call_node.message_loc.end_offset...block.location.end_offset, replacement)
     end
 
     def insert_first_keyword_argument(call_node, text)

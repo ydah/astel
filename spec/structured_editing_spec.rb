@@ -112,6 +112,11 @@ RSpec.describe Astel::StructuredEditing do
       rewriter.remove_keyword_argument(find_node(source, Prism::CallNode, name: :field), :null)
     end
     expect(result).to eq('field &block')
+
+    result, = rewritten("field null: false, # keep\n  &block") do |source, rewriter|
+      rewriter.remove_keyword_argument(find_node(source, Prism::CallNode, name: :field), :null)
+    end
+    expect(result).to eq("field(# keep\n  &block)")
   end
 
   it 'inserts the first keyword before literal blocks' do
