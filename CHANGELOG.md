@@ -5,6 +5,8 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-09-07
+
 - Add the primary opt-in extension APIs `Astel::NodeSourceText`, `Astel::UnifiedDiff`, and `Astel::Diffable`, plus structured source-editing methods for `Astel::Rewriter` loaded through `astel/rewriter/structured`
 - Support operator, setter, Unicode, underscore, and quoted symbol names in `NodePattern` expressions
 - Keep `Astel::NodeExt`, `Astel::Refactor`, `Astel::Diff`, and `Astel::RewriterDiff`, together with their previous require paths, as compatibility entry points

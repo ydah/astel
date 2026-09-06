@@ -2,6 +2,6 @@
 
 RSpec.describe Astel do
   it 'has a version number' do
-    expect(Astel::VERSION).to eq('0.2.0')
+    expect(Astel::VERSION).to eq('0.3.0')
   end
 end
