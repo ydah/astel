@@ -36,7 +36,7 @@ module Astel
         return replace(assoc_node.location, "#{@source_file.slice(assoc_node.key.location)} #{replacement}")
       end
 
-      replace(assoc_node.value.location, replacement)
+      replace_expression(assoc_node.value, replacement)
     end
 
     def insert_keyword_argument(call_node, text, position: :last)
@@ -53,6 +53,17 @@ module Astel
     end
 
     private
+
+    def replace_expression(node, replacement)
+      ranges = heredoc_ranges(node)
+      return replace(node.location, replacement) if ranges.empty?
+
+      transaction(raise_on_conflict: true) do |rewriter|
+        rewriter.replace(node.location, replacement)
+        ranges.each { |range| rewriter.remove(range) }
+      end
+      self
+    end
 
     def remove_sole_keyword_argument(call_node, keyword_hash)
       if call_node.arguments.arguments.one? && !call_node.opening_loc
@@ -129,7 +140,7 @@ module Astel
         queue.concat(current.compact_child_nodes)
         next unless current.respond_to?(:heredoc?) && current.heredoc? && current.closing_loc
 
-        content = current.respond_to?(:content_loc) && current.content_loc
+        content = current.content_loc if current.respond_to?(:content_loc)
         start_offset = content&.start_offset || current.compact_child_nodes.map(&:location).map(&:start_offset).min
         ranges << (start_offset...current.closing_loc.end_offset) if start_offset
       end

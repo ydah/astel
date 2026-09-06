@@ -68,6 +68,17 @@ RSpec.describe Astel::StructuredEditing do
     expect(result).to eq('field method: property')
   end
 
+  it 'removes a replaced keyword value heredoc body and terminator' do
+    ["hello", '#{value}'].each do |body|
+      result, = rewritten("field text: <<~TEXT\n#{body}\nTEXT\nnext_line\n") do |source, rewriter|
+        call = find_node(source, Prism::CallNode, name: :field)
+        rewriter.replace_keyword_value(rewriter.find_keyword_argument(call, :text), '"changed"')
+      end
+
+      expect(result).to eq("field text: \"changed\"\nnext_line\n")
+    end
+  end
+
   it 'ignores keyword splats while finding explicit keyword arguments' do
     source = Astel::SourceFile.from_string('field **options, required: true')
     rewriter = Astel::Rewriter.new(source)
