@@ -46,6 +46,29 @@ RSpec.describe Astel::UnifiedDiff do
     expect(diff).to include("x = '日本語'".encode(Encoding::SHIFT_JIS).b)
   end
 
+  it 'reconstructs random line sequences from its edit operations' do
+    random = Random.new(12_345)
+    100.times do
+      before = Array.new(random.rand(12)) { "#{random.rand(6)}\n" }
+      after = Array.new(random.rand(12)) { "#{random.rand(6)}\n" }
+      operations = described_class.send(:operations, before, after)
+
+      expect(operations.reject { |type, _| type == :insert }.map(&:last)).to eq(before)
+      expect(operations.reject { |type, _| type == :delete }.map(&:last)).to eq(after)
+    end
+  end
+
+  it 'handles distant changes in a large file without a full LCS matrix' do
+    before = Array.new(10_000) { |index| "line #{index}\n" }
+    after = before.dup
+    after[10] = "changed near start\n"
+    after[-10] = "changed near end\n"
+
+    diff = described_class.unified(before.join, after.join, path: 'large.rb')
+
+    expect(diff).to include('-line 10', '+changed near start', '-line 9990', '+changed near end')
+  end
+
   it 'produces output accepted by git apply' do
     before = "one\ntwo\nthree\n"
     after = "one\nchanged\nthree\nadded\n"

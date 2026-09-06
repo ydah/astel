@@ -26,7 +26,7 @@ module Astel
       old_middle = before[prefix...(before.length - suffix)]
       new_middle = after[prefix...(after.length - suffix)]
       before.first(prefix).map { |line| [:equal, line] } +
-        lcs_operations(old_middle, new_middle) +
+        myers_operations(old_middle, new_middle) +
         (suffix.zero? ? [] : before.last(suffix).map { |line| [:equal, line] })
     end
     private_class_method :operations
@@ -48,49 +48,73 @@ module Astel
     end
     private_class_method :common_suffix_length
 
-    def lcs_operations(before, after)
-      operations_from_lcs_lengths(before, after, lcs_lengths(before, after))
-    end
-    private_class_method :lcs_operations
+    def myers_operations(before, after)
+      frontier = Hash.new(0)
+      frontier[1] = 0
+      trace = []
 
-    def lcs_lengths(before, after)
-      # ponytail: LCS is O(n*m) on the changed middle; switch to Myers if large rewrites become common.
-      lengths = Array.new(before.length + 1) { Array.new(after.length + 1, 0) }
-      (before.length - 1).downto(0) do |old_index|
-        (after.length - 1).downto(0) do |new_index|
-          lengths[old_index][new_index] =
-            if before[old_index] == after[new_index]
-              lengths[old_index + 1][new_index + 1] + 1
-            else
-              [lengths[old_index + 1][new_index], lengths[old_index][new_index + 1]].max
-            end
+      (0..(before.length + after.length)).each do |distance|
+        trace << frontier.dup
+        (-distance).step(distance, 2) do |diagonal|
+          old_index = next_old_index(frontier, diagonal, distance)
+          new_index = old_index - diagonal
+          while old_index < before.length && new_index < after.length && before[old_index] == after[new_index]
+            old_index += 1
+            new_index += 1
+          end
+          frontier[diagonal] = old_index
+          return backtrack_myers(before, after, trace, distance) if
+            old_index >= before.length && new_index >= after.length
         end
       end
-      lengths
     end
-    private_class_method :lcs_lengths
+    private_class_method :myers_operations
 
-    def operations_from_lcs_lengths(before, after, lengths)
-      result = []
-      old_index = 0
-      new_index = 0
-      while old_index < before.length || new_index < after.length
-        if old_index < before.length && new_index < after.length && before[old_index] == after[new_index]
-          result << [:equal, before[old_index]]
-          old_index += 1
-          new_index += 1
-        elsif new_index == after.length ||
-              (old_index < before.length && lengths[old_index + 1][new_index] >= lengths[old_index][new_index + 1])
-          result << [:delete, before[old_index]]
-          old_index += 1
+    def next_old_index(frontier, diagonal, distance)
+      if diagonal == -distance || (diagonal != distance && frontier[diagonal - 1] < frontier[diagonal + 1])
+        frontier[diagonal + 1]
+      else
+        frontier[diagonal - 1] + 1
+      end
+    end
+    private_class_method :next_old_index
+
+    def backtrack_myers(before, after, trace, distance)
+      old_index = before.length
+      new_index = after.length
+      operations = []
+
+      distance.downto(0) do |depth|
+        previous = trace[depth]
+        diagonal = old_index - new_index
+        previous_diagonal = if diagonal == -depth ||
+                               (diagonal != depth && previous[diagonal - 1] < previous[diagonal + 1])
+                              diagonal + 1
+                            else
+                              diagonal - 1
+                            end
+        previous_old_index = previous[previous_diagonal]
+        previous_new_index = previous_old_index - previous_diagonal
+
+        while old_index > previous_old_index && new_index > previous_new_index
+          operations << [:equal, before[old_index - 1]]
+          old_index -= 1
+          new_index -= 1
+        end
+        next if depth.zero?
+
+        if old_index == previous_old_index
+          operations << [:insert, after[new_index - 1]]
+          new_index -= 1
         else
-          result << [:insert, after[new_index]]
-          new_index += 1
+          operations << [:delete, before[old_index - 1]]
+          old_index -= 1
         end
       end
-      result
+
+      operations.reverse
     end
-    private_class_method :operations_from_lcs_lengths
+    private_class_method :backtrack_myers
 
     def annotate(operations)
       old_line = 1
