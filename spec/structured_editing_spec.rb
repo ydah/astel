@@ -114,6 +114,20 @@ RSpec.describe Astel::StructuredEditing do
     expect(result).to eq('field &block')
   end
 
+  it 'inserts the first keyword before literal blocks' do
+    {
+      'field {}' => 'field(null: false) {}',
+      "field do\nend" => "field(null: false) do\nend",
+      'field() {}' => 'field(null: false) {}',
+      "field(\n) do\nend" => "field(\n  null: false\n) do\nend"
+    }.each do |before, after|
+      result, = rewritten(before) do |source, rewriter|
+        rewriter.insert_keyword_argument(find_node(source, Prism::CallNode, name: :field), 'null: false')
+      end
+      expect(result).to eq(after)
+    end
+  end
+
   it 'removes list elements with commas, comments, and trailing commas intact' do
     cases = [
       ['f(a, b, c)', [1], 'f(a, c)'],

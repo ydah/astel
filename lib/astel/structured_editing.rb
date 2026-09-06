@@ -65,8 +65,9 @@ module Astel
     end
 
     def insert_first_keyword_argument(call_node, text)
-      return insert_keyword_before_block(call_node, text) if call_node.block
+      return insert_keyword_before_block(call_node, text) if call_node.block.is_a?(Prism::BlockArgumentNode)
       return insert_into_empty_delimited(call_node, text) if call_node.opening_loc && call_node.closing_loc
+      return insert_after(call_node.message_loc, "(#{text})") if call_node.block
 
       location = call_node.opening_loc || call_node.message_loc
       insert_after(location, call_node.opening_loc ? text : " #{text}")
