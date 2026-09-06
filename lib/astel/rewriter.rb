@@ -142,10 +142,16 @@ module Astel
 
     def validated_replacement(replacement)
       replacement = replacement.to_s
-      replacement.encode(@source_file.source.encoding).freeze
-    rescue EncodingError
-      raise Encoding::CompatibilityError,
-            "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
+      unless replacement.valid_encoding?
+        raise Encoding::CompatibilityError, "#{replacement.encoding} replacement contains invalid bytes"
+      end
+
+      begin
+        replacement.encode(@source_file.source.encoding).freeze
+      rescue EncodingError
+        raise Encoding::CompatibilityError,
+              "#{replacement.encoding} replacement is incompatible with #{@source_file.source.encoding} source"
+      end
     end
 
     def register_edit(edit)

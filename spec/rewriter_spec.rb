@@ -190,6 +190,14 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.edits).to be_empty
   end
 
+  it 'rejects invalid replacement bytes before registration' do
+    rewriter = described_class.new(source("value\n"))
+    invalid = "\xFF".b.force_encoding(Encoding::UTF_8)
+
+    expect { rewriter.replace(0...5, invalid) }.to raise_error(Encoding::CompatibilityError)
+    expect(rewriter.edits).to be_empty
+  end
+
   it 'preserves the source encoding when ASCII source bytes hide an incompatible replacement' do
     parsed = source("# encoding: Shift_JIS\nx = \"a\"\n".encode(Encoding::SHIFT_JIS))
     rewriter = described_class.new(parsed)
