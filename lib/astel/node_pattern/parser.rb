@@ -39,19 +39,21 @@ module Astel
       end
 
       def parse_node
-        type = consume(:identifier, 'expected node type').value.to_sym
+        token = consume(:identifier, 'expected node type')
+        type = token.value.to_sym
         fields = []
         until accept(:rparen)
           error('unterminated node pattern') if current.type == :eof
           fields << parse_field
         end
-        [:node, type, fields.freeze]
+        [:node, type, fields.freeze, token.line, token.column]
       end
 
       def parse_field
-        name = consume(:identifier, 'expected attribute name').value.to_sym
+        token = consume(:identifier, 'expected attribute name')
+        name = token.value.to_sym
         consume(:colon, "expected ':' after attribute name")
-        [name, parse_pattern]
+        [name, parse_pattern, token.line, token.column]
       end
 
       def parse_or
@@ -62,8 +64,11 @@ module Astel
       end
 
       def parse_symbol
-        value = consume(:identifier, 'expected symbol name').value
-        [:literal, value.to_sym]
+        token = current
+        unless accept(:identifier) || accept(:wildcard) || (token.type == :literal && token.value.is_a?(String) && accept(:literal))
+          error('expected symbol name')
+        end
+        [:literal, token.value.to_sym]
       end
 
       def accept(type)

@@ -46,6 +46,19 @@ RSpec.describe Astel::NodePattern do
     expect(implicit_receiver).to be_match(statement('puts(1)'))
   end
 
+  it 'supports operator, setter, Unicode, and quoted symbol names' do
+    {
+      '(call_node name: :+)' => '1 + 2',
+      '(call_node name: :[])' => 'values[0]',
+      '(call_node name: :foo=)' => 'object.foo = 1',
+      '(call_node name: :日本語)' => '日本語',
+      '(call_node name: :"+")' => '1 + 2',
+      '(call_node name: :_)' => 'object._'
+    }.each do |source, ruby|
+      expect(described_class.compile(source)).to be_match(statement(ruby))
+    end
+  end
+
   it 'returns captures in declaration order' do
     pattern = described_class.compile('(call_node receiver: $(string_node) name: $:freeze)')
     node = statement('"value".freeze')
@@ -125,6 +138,27 @@ RSpec.describe Astel::NodePattern do
       .to raise_error(Astel::NodePattern::PatternError, /unknown Prism node type/)
     expect { described_class.compile('(call_node nmae: :freeze)') }
       .to raise_error(Astel::NodePattern::PatternError, /unknown call_node attribute/)
+  end
+
+  it 'rejects inherited methods as attributes without invoking them' do
+    node = statement('value')
+
+    expect { described_class.compile('(call_node accept: _)') }
+      .to raise_error(Astel::NodePattern::PatternError, /unknown call_node attribute accept/)
+    expect { described_class.compile('(call_node freeze: _)') }
+      .to raise_error(Astel::NodePattern::PatternError, /unknown call_node attribute freeze/)
+    expect(node).not_to be_frozen
+  end
+
+  it 'reports the source position of unknown node types and attributes' do
+    expect { described_class.compile("(call_node\n  nmae: :value)") }
+      .to raise_error(Astel::NodePattern::PatternError) { |error|
+        expect([error.line, error.column]).to eq([2, 3])
+      }
+    expect { described_class.compile("{\n  (cal_node)\n}") }
+      .to raise_error(Astel::NodePattern::PatternError) { |error|
+        expect([error.line, error.column]).to eq([2, 4])
+      }
   end
 
   it "uses Prism's type spelling for acronym node classes" do

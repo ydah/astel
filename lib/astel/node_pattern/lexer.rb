@@ -5,6 +5,7 @@ module Astel
     class Lexer
       SINGLE = { '(' => :lparen, ')' => :rparen, '{' => :lbrace, '}' => :rbrace,
                  ':' => :colon, '$' => :capture }.freeze
+      OPERATOR_CHARACTERS = '+-*/%<>=~&|^![]@`'.freeze
 
       def initialize(source)
         @source = source
@@ -34,8 +35,9 @@ module Astel
         single = SINGLE[character]
         return token(single, advance, line, column) if single
         return read_string(line, column) if ['"', "'"].include?(character)
-        return read_number(line, column) if character.match?(/[0-9-]/)
-        return read_identifier(line, column) if character.match?(/[A-Za-z_]/)
+        return read_number(line, column) if number_start?(character)
+        return read_identifier(line, column) if identifier_start?(character)
+        return read_operator(line, column) if OPERATOR_CHARACTERS.include?(character)
 
         raise PatternError.new("unexpected character #{character.inspect}", line: line, column: column)
       end
@@ -72,10 +74,29 @@ module Astel
 
       def read_identifier(line, column)
         start = @index
-        advance while !eof? && current.match?(/[A-Za-z0-9_?!]/)
+        advance while !eof? && identifier_character?(current)
+        advance if !eof? && current == '='
         value = @source[start...@index]
         type = value == '_' ? :wildcard : :identifier
         token(type, value, line, column)
+      end
+
+      def read_operator(line, column)
+        start = @index
+        advance while !eof? && OPERATOR_CHARACTERS.include?(current)
+        token(:identifier, @source[start...@index], line, column)
+      end
+
+      def number_start?(character)
+        character.match?(/[0-9]/) || (character == '-' && @source[@index + 1]&.match?(/[0-9]/))
+      end
+
+      def identifier_start?(character)
+        character.match?(/[[:alpha:]_]/)
+      end
+
+      def identifier_character?(character)
+        character.match?(/[[:alnum:]_?!]/)
       end
 
       def skip_whitespace
