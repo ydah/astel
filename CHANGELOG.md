@@ -7,6 +7,9 @@ project follows Semantic Versioning.
 
 - Rename extension constants to `NodeSourceText`, `StructuredEditing`, `UnifiedDiff`, and `Diffable`
 - Keep the previous constants and require paths as compatibility aliases
+- Preserve argument values, block forwarding, heredocs, comments, and source encodings during structured edits
+- Support operator, setter, Unicode, and quoted symbols in node patterns without invoking arbitrary node methods
+- Generate sparse unified diffs without allocating a full quadratic LCS matrix
 
 ## [0.2.0] - 2026-08-30
 

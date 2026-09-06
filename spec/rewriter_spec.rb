@@ -199,6 +199,17 @@ RSpec.describe Astel::Rewriter do
     expect(rewriter.edits).to be_empty
   end
 
+  it 'transcodes representable replacements into the source encoding' do
+    parsed = source("# encoding: Shift_JIS\nx = \"a\"\n".encode(Encoding::SHIFT_JIS))
+    rewriter = described_class.new(parsed)
+    string = parsed.ast.statements.body.first.value
+    rewriter.replace(string.location, '"日本語"')
+
+    result = rewriter.rewrite(validate: :parse)
+    expect(result.encoding).to eq(Encoding::SHIFT_JIS)
+    expect(result).to include('"日本語"'.encode(Encoding::SHIFT_JIS))
+  end
+
   it 'detects conflicts when edits are registered out of source order' do
     rewriter = described_class.new(source('abcdefghij'))
     rewriter.replace(6...8, 'G')

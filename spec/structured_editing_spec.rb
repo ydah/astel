@@ -149,6 +149,13 @@ RSpec.describe Astel::StructuredEditing do
       rewriter.remove_list_element(arguments, arguments.arguments.last)
     end
     expect(result).to eq("field(a # keep\n)")
+
+    before = "# encoding: Shift_JIS\n[\"日本語\", 1, 2, 3]".encode(Encoding::SHIFT_JIS)
+    result, = rewritten(before) do |source, rewriter|
+      array = find_node(source, Prism::ArrayNode)
+      rewriter.remove_list_elements(array, [array.elements.first, array.elements[2]])
+    end
+    expect(result).to eq("# encoding: Shift_JIS\n[1, 3]".encode(Encoding::SHIFT_JIS))
   end
 
   it 'removes heredoc arguments with their bodies and terminators' do
@@ -177,6 +184,11 @@ RSpec.describe Astel::StructuredEditing do
       rewriter.insert_list_element(find_node(source, Prism::ArrayNode), 1, 'b')
     end
     expect(result).to eq('%w[a b c]')
+
+    result, = rewritten('%i[a b]') do |source, rewriter|
+      rewriter.insert_list_element(find_node(source, Prism::ArrayNode), 2, 'c')
+    end
+    expect(result).to eq('%i[a b c]')
 
     result, = rewritten("[\n  # keep this note\n]\n") do |source, rewriter|
       rewriter.insert_list_element(find_node(source, Prism::ArrayNode), 0, '1')
