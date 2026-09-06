@@ -69,6 +69,16 @@ RSpec.describe Astel::UnifiedDiff do
     expect(diff).to include('-line 10', '+changed near start', '-line 9990', '+changed near end')
   end
 
+  it 'bounds Myers history for a large full-file replacement' do
+    before = Array.new(10_000) { |index| "old #{index}\n" }
+    after = Array.new(10_000) { |index| "new #{index}\n" }
+
+    operations = described_class.send(:operations, before, after)
+
+    expect(operations.reject { |type, _| type == :insert }.map(&:last)).to eq(before)
+    expect(operations.reject { |type, _| type == :delete }.map(&:last)).to eq(after)
+  end
+
   it 'produces output accepted by git apply' do
     before = "one\ntwo\nthree\n"
     after = "one\nchanged\nthree\nadded\n"

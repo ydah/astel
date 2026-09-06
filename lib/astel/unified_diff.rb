@@ -4,6 +4,9 @@ require_relative '../astel'
 
 module Astel
   module UnifiedDiff
+    MYERS_TRACE_DISTANCE_LIMIT = 256
+    private_constant :MYERS_TRACE_DISTANCE_LIMIT
+
     module_function
 
     def unified(before, after, path:, context: 3)
@@ -54,6 +57,9 @@ module Astel
       trace = []
 
       (0..(before.length + after.length)).each do |distance|
+        # ponytail: use linear-space backtracking if minimal large rewrites become necessary.
+        return replacement_operations(before, after) if distance > MYERS_TRACE_DISTANCE_LIMIT
+
         trace << frontier.dup
         (-distance).step(distance, 2) do |diagonal|
           old_index = next_old_index(frontier, diagonal, distance)
@@ -69,6 +75,11 @@ module Astel
       end
     end
     private_class_method :myers_operations
+
+    def replacement_operations(before, after)
+      before.map { |line| [:delete, line] } + after.map { |line| [:insert, line] }
+    end
+    private_class_method :replacement_operations
 
     def next_old_index(frontier, diagonal, distance)
       if diagonal == -distance || (diagonal != distance && frontier[diagonal - 1] < frontier[diagonal + 1])
