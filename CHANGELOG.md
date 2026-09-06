@@ -5,11 +5,18 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
-- Rename extension constants to `NodeSourceText`, `StructuredEditing`, `UnifiedDiff`, and `Diffable`
-- Keep the previous constants and require paths as compatibility aliases
-- Preserve argument values, block forwarding, heredocs, comments, and source encodings during structured edits
-- Support operator, setter, Unicode, and quoted symbols in node patterns without invoking arbitrary node methods
-- Generate sparse unified diffs without allocating a full quadratic LCS matrix
+- Add the primary opt-in extension APIs `Astel::NodeSourceText`, `Astel::StructuredEditing`, `Astel::UnifiedDiff`, and `Astel::Diffable`, loaded through their matching `astel/node_source_text`, `astel/structured_editing`, and `astel/unified_diff` require paths
+- Support operator, setter, Unicode, underscore, and quoted symbol names in `NodePattern` expressions
+- Keep `Astel::NodeExt`, `Astel::Refactor`, `Astel::Diff`, and `Astel::RewriterDiff`, together with their previous require paths, as compatibility aliases for the renamed extension APIs
+- Restrict `NodePattern` attributes to Prism node fields and side-effect-free node predicates; invalid node types and attributes now report their actual pattern position
+- Return unified diff output as a binary string so UTF-8 paths can be combined safely with source in other encodings
+- Preserve the source encoding when rewriting: representable replacements are transcoded, while invalid or unrepresentable byte sequences are rejected before an edit is registered
+- Preserve positional and keyword argument semantics when adding, removing, or renaming keywords, including omitted values, keyword splats, forwarded and literal blocks, surrounding comments, and multibyte source
+- Keep heredoc bodies and terminators attached to their expressions during argument removal, keyword-value replacement, line insertion, commenting, and comment-aware removal, including interpolated and multiple heredocs
+- Keep body insertions inside inline and nested definitions, place normal-body insertions before `rescue`, and preserve multiline literal contents, indentation, line endings, and non-UTF-8 source text
+- Use whitespace separators for `%w`, `%W`, `%i`, and `%I` collections and keep comments when inserting into otherwise empty collections
+- Recognize only effective frozen-string magic comments, including Emacs-style directives, and return valid empty line ranges at EOF after LF or CRLF
+- Generate sparse unified diffs with Myers' algorithm and use a bounded-memory full-replacement fallback for large edit distances instead of allocating a quadratic LCS matrix
 
 ## [0.2.0] - 2026-08-30
 
