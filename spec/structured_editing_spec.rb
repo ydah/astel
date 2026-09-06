@@ -365,6 +365,20 @@ RSpec.describe Astel::StructuredEditing do
     expect(result).to eq("next_line\n")
   end
 
+  it 'includes heredoc bodies when commenting or removing nodes' do
+    code = "puts <<~TEXT # tail\nhello\nTEXT\nnext_line\n"
+
+    result, = rewritten(code) do |source, rewriter|
+      rewriter.comment_out(find_node(source, Prism::CallNode, name: :puts))
+    end
+    expect(result).to eq("# puts <<~TEXT # tail\n# hello\n# TEXT\nnext_line\n")
+
+    result, = rewritten(code) do |source, rewriter|
+      rewriter.remove_with_comments(find_node(source, Prism::CallNode, name: :puts))
+    end
+    expect(result).to eq("next_line\n")
+  end
+
   it 'finds and removes attached comments' do
     before = "# lead\nfoo # tail\nbar\n"
     result, = rewritten(before) do |source, rewriter|

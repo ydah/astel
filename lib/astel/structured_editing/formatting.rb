@@ -54,7 +54,7 @@ module Astel
 
     def comment_out(node)
       first = @source_file.line_start(node.location.start_offset)
-      last = @source_file.line_end([node.location.end_offset - 1, node.location.start_offset].max)
+      last = @source_file.line_end([node_end_offset(node) - 1, node.location.start_offset].max)
       text = @source_file.source.byteslice(first, last - first)
       commented = text.lines(chomp: false).map do |line|
         indentation = line[/\A[ \t]*/]
