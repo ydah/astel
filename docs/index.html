@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Astel provides fast, Prism-native building blocks for Ruby source analysis and transformation.">
+    <meta name="theme-color" content="#ffffff">
+    <meta property="og:title" content="Astel — Ruby source changes you can trust">
+    <meta property="og:description" content="Parse once, match precisely, and rewrite Ruby without losing the source around it.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://ydah.github.io/astel/">
+    <link rel="canonical" href="https://ydah.github.io/astel/">
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./site.css">
+    <title>Astel — Ruby source changes you can trust</title>
+  </head>
+  <body class="bg-white font-sans text-slate-950 antialiased selection:bg-red-100 selection:text-red-950">
+    <a class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:outline-none focus:ring-2 focus:ring-red-600" href="#main">Skip to content</a>
+
+    <header class="border-b border-slate-200">
+      <div class="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
+        <a class="flex items-center gap-3 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="#main" aria-label="Astel home">
+          <svg class="size-4 rotate-45 text-red-600" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="14" height="14" stroke="currentColor" stroke-width="2"></rect>
+          </svg>
+          <span>Astel</span>
+        </a>
+        <nav class="flex items-center gap-5 text-sm sm:gap-8" aria-label="Primary navigation">
+          <a class="hidden text-slate-600 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4 sm:block" href="#features">Features</a>
+          <a class="hidden text-slate-600 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4 sm:block" href="#how-it-works">How it works</a>
+          <a class="font-medium text-red-700 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://github.com/ydah/astel">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="mx-auto grid min-w-0 max-w-7xl lg:grid-cols-12">
+        <div class="flex min-w-0 flex-col justify-center px-5 py-16 sm:px-8 sm:py-24 lg:col-span-5 lg:px-12 lg:py-32">
+          <p class="mb-6 text-sm font-medium text-red-700">Prism-native Ruby tooling</p>
+          <h1 class="max-w-xl text-balance text-5xl font-semibold leading-none sm:text-6xl lg:text-7xl">
+            Parse once. Change only what you mean.
+          </h1>
+          <p class="mt-7 max-w-lg text-pretty text-lg leading-8 text-slate-600">
+            Astel gives codemods and linters focused APIs for AST traversal, declarative matching, and non-destructive source rewriting.
+          </p>
+          <div class="mt-10 flex flex-col gap-3 sm:flex-row">
+            <a class="inline-flex min-h-12 items-center justify-center bg-red-700 px-6 py-3 font-medium text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="#quick-start">Try the quick start</a>
+            <a class="inline-flex min-h-12 items-center justify-center border border-slate-300 px-6 py-3 font-medium hover:border-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://rubygems.org/gems/astel">Install the gem</a>
+          </div>
+          <p class="mt-5 text-pretty text-sm text-slate-500">Ruby 3.3+ · MIT licensed</p>
+        </div>
+
+        <div class="flex min-w-0 flex-col justify-center bg-slate-950 px-5 py-12 text-slate-100 sm:px-8 lg:col-span-7 lg:px-12">
+          <div class="mb-5 flex items-center justify-between font-mono text-xs text-slate-400">
+            <span>example.rb</span>
+            <span>Astel::Rewriter</span>
+          </div>
+          <div class="grid overflow-hidden border border-slate-700 md:grid-cols-2">
+            <div class="border-b border-slate-700 md:border-b-0 md:border-r">
+              <p class="border-b border-slate-700 px-5 py-3 text-sm text-slate-400">Source</p>
+              <pre class="overflow-x-auto p-5 font-mono text-sm leading-7"><code><span class="text-slate-500">1</span>  <span class="text-red-400">old_name</span>
+<span class="text-slate-500">2</span></code></pre>
+            </div>
+            <div>
+              <p class="border-b border-slate-700 px-5 py-3 text-sm text-slate-400">Result</p>
+              <pre class="overflow-x-auto p-5 font-mono text-sm leading-7"><code><span class="text-slate-500">1</span>  <span class="text-red-400">new_name</span>
+<span class="text-slate-500">2</span></code></pre>
+            </div>
+          </div>
+          <div class="mt-5 border-l-2 border-red-600 pl-5">
+            <p class="font-mono text-sm leading-7 text-slate-300">rewriter.rewrite(validate: :parse)</p>
+            <p class="mt-1 text-pretty text-sm leading-6 text-slate-400">The original source stays untouched. Conflicting edits fail clearly.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="border-y border-slate-200" aria-label="Key capabilities">
+        <div class="mx-auto grid max-w-7xl sm:grid-cols-3">
+          <div class="px-5 py-8 sm:border-r sm:border-slate-200 sm:px-8 lg:px-12">
+            <p class="font-medium">One parse</p>
+            <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Keep the AST, comments, errors, and formatting together.</p>
+          </div>
+          <div class="border-t border-slate-200 px-5 py-8 sm:border-r sm:border-t-0 sm:px-8 lg:px-12">
+            <p class="font-medium">Flat, byte-safe edits</p>
+            <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Detect overlaps before rewritten source leaves memory.</p>
+          </div>
+          <div class="border-t border-slate-200 px-5 py-8 sm:border-t-0 sm:px-8 lg:px-12">
+            <p class="font-medium">Opt-in extensions</p>
+            <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Add structured refactors and unified diffs only when needed.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28 lg:px-12" id="features">
+        <div class="grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div class="lg:col-span-5">
+            <h2 class="max-w-md text-balance text-4xl font-semibold leading-tight sm:text-5xl">Built for Ruby tools, not framework ceremony.</h2>
+            <p class="mt-6 max-w-md text-pretty leading-7 text-slate-600">Use the parts your tool needs. Astel stays a library: no CLI, rule framework, or hidden process pool.</p>
+          </div>
+          <div class="grid border-t border-slate-300 sm:grid-cols-2 lg:col-span-7">
+            <div class="border-b border-slate-300 py-7 sm:pr-8">
+              <h3 class="font-semibold">Focused traversal</h3>
+              <p class="mt-2 text-pretty leading-7 text-slate-600">Visit the tree once while dispatching multiple callbacks by Prism node type.</p>
+            </div>
+            <div class="border-b border-slate-300 py-7 sm:border-l sm:pl-8">
+              <h3 class="font-semibold">Declarative matching</h3>
+              <p class="mt-2 text-pretty leading-7 text-slate-600">Compile reusable patterns with named fields, alternatives, and captures.</p>
+            </div>
+            <div class="border-b border-slate-300 py-7 sm:pr-8">
+              <h3 class="font-semibold">Atomic changes</h3>
+              <p class="mt-2 text-pretty leading-7 text-slate-600">Group related edits in transactions that register together or not at all.</p>
+            </div>
+            <div class="border-b border-slate-300 py-7 sm:border-l sm:pl-8">
+              <h3 class="font-semibold">Source-aware output</h3>
+              <p class="mt-2 text-pretty leading-7 text-slate-600">Preserve encodings, indentation, comments, and CRLF line endings.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-slate-100" id="how-it-works">
+        <div class="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
+          <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <h2 class="max-w-lg text-balance text-4xl font-semibold leading-tight sm:text-5xl">A short path from source to safe output.</h2>
+            <a class="font-medium text-red-700 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://github.com/ydah/astel/blob/main/docs/codemod-guide.md">Read the codemod guide</a>
+          </div>
+          <ol class="mt-12 grid border-y border-slate-300 sm:grid-cols-2 lg:grid-cols-4">
+            <li class="border-b border-slate-300 py-7 sm:border-r sm:px-7 lg:border-b-0 lg:pl-0">
+              <p class="tabular-nums text-sm text-red-700">1</p>
+              <h3 class="mt-5 font-semibold">Parse</h3>
+              <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Create one SourceFile with Prism.</p>
+            </li>
+            <li class="border-b border-slate-300 py-7 sm:px-7 lg:border-b-0 lg:border-r">
+              <p class="tabular-nums text-sm text-red-700">2</p>
+              <h3 class="mt-5 font-semibold">Dispatch</h3>
+              <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Visit relevant node types once.</p>
+            </li>
+            <li class="border-b border-slate-300 py-7 sm:border-b-0 sm:border-r sm:px-7">
+              <p class="tabular-nums text-sm text-red-700">3</p>
+              <h3 class="mt-5 font-semibold">Match</h3>
+              <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Select exact shapes with compiled patterns.</p>
+            </li>
+            <li class="py-7 sm:px-7 lg:pr-0">
+              <p class="tabular-nums text-sm text-red-700">4</p>
+              <h3 class="mt-5 font-semibold">Rewrite</h3>
+              <p class="mt-2 text-pretty text-sm leading-6 text-slate-600">Apply flat edits and validate the result.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="mx-auto grid min-w-0 max-w-7xl lg:grid-cols-12" id="quick-start">
+        <div class="min-w-0 px-5 py-20 sm:px-8 sm:py-28 lg:col-span-4 lg:px-12">
+          <h2 class="text-balance text-4xl font-semibold leading-tight">Start with one command.</h2>
+          <p class="mt-5 text-pretty leading-7 text-slate-600">Add Astel to your bundle, then compose only the parsing, matching, and rewriting APIs your tool needs.</p>
+          <a class="mt-8 inline-flex min-h-12 items-center justify-center bg-red-700 px-6 py-3 font-medium text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://github.com/ydah/astel#quick-start">Open the full quick start</a>
+        </div>
+        <div class="min-w-0 bg-slate-950 px-5 py-14 text-slate-100 sm:px-8 lg:col-span-8 lg:px-12 lg:py-20">
+          <p class="mb-5 text-sm text-slate-400">Terminal</p>
+          <pre class="overflow-x-auto border border-slate-700 p-5 font-mono text-sm leading-7"><code><span class="text-slate-500">$</span> bundle add astel</code></pre>
+          <p class="mb-5 mt-10 text-sm text-slate-400">Ruby</p>
+          <pre class="overflow-x-auto border border-slate-700 p-5 font-mono text-sm leading-7"><code><span class="text-red-400">require</span> <span class="text-slate-300">"astel"</span>
+
+source = Astel::SourceFile.from_string(<span class="text-slate-300">"old_name\n"</span>)
+rewriter = Astel::Rewriter.new(source)
+rewriter.replace(source.ast.statements.body.first.location, <span class="text-slate-300">"new_name"</span>)
+
+rewriter.rewrite(validate: <span class="text-red-400">:parse</span>)</code></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-slate-200">
+      <div class="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12">
+        <p class="text-pretty">Astel is open source software by Yudai Takada.</p>
+        <div class="flex gap-6">
+          <a class="hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://github.com/ydah/astel">Source</a>
+          <a class="hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://rubygems.org/gems/astel">RubyGems</a>
+          <a class="hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4" href="https://github.com/ydah/astel/blob/main/LICENSE.txt">MIT License</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

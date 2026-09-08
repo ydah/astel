@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@source "./index.html";
+
+@theme {
+  --font-sans: "IBM Plex Sans", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
