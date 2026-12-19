@@ -19,7 +19,7 @@ jobs:
         include:
           - ruby: '3.3'
             prism: '0.30.0'
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - ruby: '3.3'
             prism: '1.9.0'
             os: ubuntu-latest
