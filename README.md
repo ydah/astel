@@ -1,16 +1,19 @@
-<h1 align="center">Astel</h1>
+<h1 align="center">
+  <a href="https://ydah.github.io/astel/"><img src="docs/favicon.svg" width="80" alt=""></a><br>
+  astel
+</h1>
 
 <p align="center">
   <strong>Fast, Prism-native building blocks for Ruby source analysis and transformation</strong>
 </p>
 
 <p align="center">
-  <a href="https://rubygems.org/gems/astel"><img src="https://img.shields.io/gem/v/astel.svg?colorB=319e8c" alt="Gem Version"></a>
-  <a href="https://rubygems.org/gems/astel"><img src="https://img.shields.io/gem/dt/astel.svg" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/ruby-%3E%3D%203.3-ruby.svg" alt="Ruby Version">
-  <a href="https://github.com/ydah/astel/actions/workflows/main.yml"><img src="https://github.com/ydah/astel/actions/workflows/main.yml/badge.svg" alt="Ruby"></a>
-  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+  <a href="https://rubygems.org/gems/astel"><img src="https://img.shields.io/gem/v/astel?style=flat-square&amp;label=gem&amp;color=319e8c&amp;logo=rubygems&amp;logoColor=white" alt="RubyGems version"></a>
+  <a href="astel.gemspec"><img src="https://img.shields.io/badge/Ruby-3.3%2B-cc342d?style=flat-square&amp;logo=ruby&amp;logoColor=white" alt="Ruby &gt;= 3.3"></a>
+  <a href="https://github.com/ydah/astel/actions/workflows/main.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/astel/main.yml?style=flat-square&amp;branch=main&amp;label=CI" alt="CI status"></a>
 </p>
+
+<p align="center"><a href="https://ydah.github.io/astel/">Website</a></p>
 
 <p align="center">
   <a href="#features">Features</a> ·
