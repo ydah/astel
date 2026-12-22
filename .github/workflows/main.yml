@@ -51,6 +51,6 @@ jobs:
         run: VERIFY=1 ITERATIONS=5000000 bundle exec ruby benchmark/node_pattern_bench.rb
       - name: Verify rewriter performance
         if: runner.os != 'Windows'
-        run: VERIFY=1 ITERATIONS=50 bundle exec ruby benchmark/rewriter_bench.rb
+        run: VERIFY=1 ITERATIONS=50 LARGE_EDIT_COUNT=200000 bundle exec ruby benchmark/rewriter_bench.rb
       - name: Verify packaged gem
         run: bundle exec ruby script/package_smoke.rb
