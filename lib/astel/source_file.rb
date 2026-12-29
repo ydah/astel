@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'prism'
+require_relative 'comment_attachment'
 
 module Astel
   class SourceFile
@@ -58,9 +59,23 @@ module Astel
     def attach_comments!
       return self if @comments_attached
 
-      @parse_result.attach_comments!
+      if @parse_result.respond_to?(:attach_comments!)
+        @parse_result.attach_comments!
+      else
+        @comment_attachment = CommentAttachment.new(@parse_result)
+      end
       @comments_attached = true
       self
+    end
+
+    def leading_comments(node)
+      attach_comments!
+      @comment_attachment ? @comment_attachment.leading(node) : node.location.leading_comments
+    end
+
+    def trailing_comments(node)
+      attach_comments!
+      @comment_attachment ? @comment_attachment.trailing(node) : node.location.trailing_comments
     end
 
     def line_at(byte_offset)

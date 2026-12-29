@@ -429,4 +429,33 @@ RSpec.describe Astel::Rewriter do
       expect(rewriter.trailing_comment(foo).slice).to eq('# tail')
     end
   end
+
+  it 'gives a comment to the nearest node, unless a keyword is nearer' do
+    source = Astel::SourceFile.from_string(<<~RUBY)
+      # a
+      foo(1, # b
+        2) # c
+      if foo # d
+        # e
+        3
+        # f
+      end # g
+      class A # h
+        # i
+      end
+      # j
+    RUBY
+    texts = Hash.new { |hash, key| hash[key] = [] }
+    visit = lambda do |node|
+      comments = { leading: source.leading_comments(node), trailing: source.trailing_comments(node) }
+      comments.each { |place, found| texts[[node.slice.lines.first.chomp, place]].concat(found.map(&:slice)) if found.any? }
+      node.compact_child_nodes.each(&visit)
+    end
+    visit.call(source.ast)
+    expect(texts).to eq(
+      ['foo(1, # b', :leading] => ['# a'], ['foo(1, # b', :trailing] => ['# c'], ['1', :trailing] => ['# b'],
+      ['foo', :trailing] => ['# d'], ['3', :leading] => ['# e'], ['if foo # d', :trailing] => ['# g'],
+      ['A', :trailing] => ['# h'], ['class A # h', :trailing] => ['# j']
+    )
+  end
 end

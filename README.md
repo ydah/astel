@@ -58,7 +58,7 @@ gem install astel
 ### Requirements
 
 - Ruby 3.3+
-- Prism 0.30 or newer, but earlier than 2.0
+- Prism 0.30 or newer, but earlier than 3.0
 
 ## Quick Start
 

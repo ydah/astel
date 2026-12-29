@@ -5,6 +5,9 @@ project follows Semantic Versioning.
 
 ## [Unreleased]
 
+- Support Prism 2. Comments lead and trail the same nodes as with Prism 1, although Prism 2 no longer attaches them
+- Add `Astel::SourceFile#leading_comments` and `#trailing_comments`, which work with every supported Prism version
+
 ## [0.3.0] - 2026-09-07
 
 - Add the primary opt-in extension APIs `Astel::NodeSourceText`, `Astel::UnifiedDiff`, and `Astel::Diffable`, plus structured source-editing methods for `Astel::Rewriter` loaded through `astel/rewriter/structured`

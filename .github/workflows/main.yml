@@ -27,6 +27,9 @@ jobs:
             prism: '1.9.0'
             os: ubuntu-latest
           - ruby: '3.4'
+            prism: '2.3.0'
+            os: ubuntu-latest
+          - ruby: '3.4'
             prism: '1.9.0'
             os: windows-latest
     env:
